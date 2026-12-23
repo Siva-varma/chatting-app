@@ -5,6 +5,16 @@ const TIMEOUT_MS = 15_000;
 
 export type Profile = { username: string; displayName: string; photoUrl: string | null };
 
+export type Relation = 'self' | 'none' | 'requested' | 'incoming' | 'chatting';
+export type FoundUser = Profile & { relation: Relation };
+export type ChatRequest = { id: string; from: Profile; text: string; sentAt: string };
+export type Chat = {
+  id: string;
+  with: Profile;
+  status: 'chatting' | 'requested';
+  lastMessageAt: string;
+};
+
 /** `code` is the server's error code, or NETWORK if the server could not be reached. */
 export class ApiError extends Error {
   constructor(readonly code: string) {
@@ -56,4 +66,30 @@ export function createProfile(input: { username: string; displayName: string }):
 export async function isUsernameAvailable(username: string): Promise<boolean> {
   const path = `/usernames/${encodeURIComponent(username)}/availability`;
   return (await request<{ available: boolean }>(path)).available;
+}
+
+/** Returns null when nobody has that exact username. */
+export async function findUser(username: string): Promise<FoundUser | null> {
+  try {
+    return await request<FoundUser>(`/users/${encodeURIComponent(username)}`);
+  } catch (error) {
+    if (error instanceof ApiError && error.code === 'USER_NOT_FOUND') return null;
+    throw error;
+  }
+}
+
+export async function sendRequest(username: string, text: string): Promise<void> {
+  await request('/requests', { username, text });
+}
+
+export function getRequests(): Promise<ChatRequest[]> {
+  return request<ChatRequest[]>('/requests');
+}
+
+export async function answerRequest(id: string, answer: 'accept' | 'decline'): Promise<void> {
+  await request(`/requests/${id}/${answer}`, {});
+}
+
+export function getChats(): Promise<Chat[]> {
+  return request<Chat[]>('/chats');
 }

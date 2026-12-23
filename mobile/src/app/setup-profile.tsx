@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 
-import { Body, Button, ErrorText, Field, Screen, Title } from '@/components/ui';
+import { Icon } from '@/components/icon';
+import { Avatar, Body, Button, ErrorText, Field, Screen, Title } from '@/components/ui';
 import { ApiError, createProfile, isUsernameAvailable } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { signOut } from '@/lib/sign-in';
 import { colors } from '@/lib/theme';
+import { cleanUsername, isValidUsername } from '@/lib/username';
 
-// Keep in step with server/src/username.ts, which has the final say.
-const USERNAME = /^[a-z][a-z0-9_]{2,19}$/;
 const RULES = '3–20 letters, numbers or underscores, starting with a letter.';
 
 type Check = { username: string; result: 'available' | 'taken' | 'failed' };
@@ -20,7 +21,7 @@ export default function SetupProfile() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  const valid = USERNAME.test(username);
+  const valid = isValidUsername(username);
 
   useEffect(() => {
     if (!valid) return;
@@ -46,7 +47,7 @@ export default function SetupProfile() {
   let hint = RULES;
   let hintColor = username && !valid ? colors.error : colors.muted;
   if (valid) {
-    if (result === 'available') [hint, hintColor] = [`@${username} is available`, colors.success];
+    if (result === 'available') [hint, hintColor] = [`@${username} is yours if you want it`, colors.text];
     else if (result === 'taken') [hint, hintColor] = [`@${username} is taken`, colors.error];
     else if (result === 'failed') hint = 'Couldn’t check this name. You can still try it.';
     else hint = 'Checking…';
@@ -72,15 +73,36 @@ export default function SetupProfile() {
   }
 
   return (
-    <Screen>
-      <Title>Set up your profile</Title>
-      <Body>People find you by your username. Your phone number and email stay hidden.</Body>
+    <Screen
+      footer={
+        <>
+          <Button
+            label="Start chatting"
+            onPress={() => void save()}
+            busy={busy}
+            disabled={!valid || result === 'taken' || !displayName.trim()}
+          />
+          <Button
+            label="Use a different account"
+            kind="secondary"
+            onPress={() => void signOut()}
+            disabled={busy}
+          />
+        </>
+      }
+    >
+      <Title>Pick your username</Title>
+      <Body>It’s the only way people can find you. Your number and email stay hidden.</Body>
+      <View style={styles.avatar}>
+        <Avatar name={displayName || username} size={96} />
+      </View>
       <Field
         label="Username"
         value={username}
-        onChangeText={(text) => setUsername(text.trim().toLowerCase())}
+        onChangeText={(text) => setUsername(cleanUsername(text))}
         hint={hint}
         hintColor={hintColor}
+        trailing={result === 'available' ? <Icon name="check" /> : null}
         autoCapitalize="none"
         autoCorrect={false}
         autoComplete="off"
@@ -90,23 +112,13 @@ export default function SetupProfile() {
         label="Name"
         value={displayName}
         onChangeText={setDisplayName}
-        hint="Shown in your chats."
+        hint="Shown in your chats"
         autoCapitalize="words"
         maxLength={40}
       />
       <ErrorText>{error}</ErrorText>
-      <Button
-        label="Continue"
-        onPress={() => void save()}
-        busy={busy}
-        disabled={!valid || result === 'taken' || !displayName.trim()}
-      />
-      <Button
-        label="Use a different account"
-        kind="secondary"
-        onPress={() => void signOut()}
-        disabled={busy}
-      />
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({ avatar: { alignItems: 'center', paddingVertical: 12 } });

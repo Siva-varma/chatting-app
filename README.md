@@ -1,4 +1,4 @@
-# Chatting app
+# Ashlet
 
 A private Android chat app. Each message disappears 24 hours after it is seen.
 
@@ -7,12 +7,12 @@ A private Android chat app. Each message disappears 24 hours after it is seen.
 
 Design: https://claude.ai/artifact/29PVsGGwpMg68WZeVzxZNa (private to its owner until shared)
 
-Done so far: Google and phone sign-in, username and profile setup. The app does not use the new design yet.
+Done so far: sign-in, usernames, finding people and chat requests.
 
 ## Set up Firebase
 
 1. Create a project at https://console.firebase.google.com.
-2. Add an Android app with the package name `com.chattingapp.mobile` and this debug SHA-1:
+2. Add an Android app with the package name `com.ashlet.app` and this debug SHA-1:
    `5E:8F:16:06:2E:A3:CD:2C:4A:0D:54:78:76:BA:A6:F3:8C:AB:F6:25`.
    It is the key in Expo's project template, for development only. A store release needs its own key.
 3. In Authentication > Sign-in method, turn on Google and Phone. Under Phone, add a test number and code,

@@ -3,7 +3,7 @@ import { z } from 'zod';
 const schema = z.object({
   PORT: z.coerce.number().int().positive().default(4000),
   MONGODB_URI: z.string().min(1),
-  MONGODB_DB: z.string().min(1).default('chatting_app'),
+  MONGODB_DB: z.string().min(1).default('ashlet'),
   FIREBASE_PROJECT_ID: z.string().min(1),
 });
 

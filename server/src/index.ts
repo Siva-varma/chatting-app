@@ -3,6 +3,7 @@ import { getAuth } from 'firebase-admin/auth';
 import { MongoClient } from 'mongodb';
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
+import { ConversationStore } from './conversations.js';
 import { UserStore } from './users.js';
 
 const config = loadConfig();
@@ -11,11 +12,15 @@ const config = loadConfig();
 const auth = getAuth(initializeApp({ projectId: config.FIREBASE_PROJECT_ID }));
 
 const mongo = await new MongoClient(config.MONGODB_URI).connect();
-const users = new UserStore(mongo.db(config.MONGODB_DB));
+const db = mongo.db(config.MONGODB_DB);
+const users = new UserStore(db);
+const conversations = new ConversationStore(db);
 await users.createIndexes();
+await conversations.createIndexes();
 
 const app = createApp({
   users,
+  conversations,
   verifyToken: async (idToken) => (await auth.verifyIdToken(idToken)).uid,
 });
 

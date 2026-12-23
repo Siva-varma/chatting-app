@@ -1,8 +1,7 @@
-import { type Collection, type Db, MongoServerError, type ObjectId } from 'mongodb';
+import { type Collection, type Db, MongoServerError, type WithId } from 'mongodb';
 
 /** Phone number and email deliberately stay in Firebase and are never stored here. */
 export interface UserDoc {
-  _id?: ObjectId;
   firebaseUid: string;
   username: string;
   displayName: string;
@@ -27,8 +26,12 @@ export class UserStore {
     await this.users.createIndex({ username: 1 }, { unique: true });
   }
 
-  findByUid(firebaseUid: string): Promise<UserDoc | null> {
+  findByUid(firebaseUid: string): Promise<WithId<UserDoc> | null> {
     return this.users.findOne({ firebaseUid });
+  }
+
+  findByUsername(username: string): Promise<WithId<UserDoc> | null> {
+    return this.users.findOne({ username });
   }
 
   async usernameExists(username: string): Promise<boolean> {

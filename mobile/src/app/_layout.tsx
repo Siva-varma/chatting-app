@@ -1,16 +1,37 @@
+import { RedHatDisplay_700Bold, RedHatDisplay_800ExtraBold } from '@expo-google-fonts/red-hat-display';
+import { RedHatText_400Regular, RedHatText_600SemiBold } from '@expo-google-fonts/red-hat-text';
+import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { ActivityIndicator } from 'react-native';
+import { useEffect } from 'react';
+import { ActivityIndicator, View } from 'react-native';
 
 import { Body, Button, Screen, Title } from '@/components/ui';
 import { SessionProvider, useSession } from '@/lib/session';
 import { signOut } from '@/lib/sign-in';
 import { colors } from '@/lib/theme';
 
+void SplashScreen.preventAutoHideAsync();
+
 export default function RootLayout() {
+  const [loaded, error] = useFonts({
+    RedHatDisplay_700Bold,
+    RedHatDisplay_800ExtraBold,
+    RedHatText_400Regular,
+    RedHatText_600SemiBold,
+  });
+  const ready = loaded || error !== null;
+
+  useEffect(() => {
+    if (ready) SplashScreen.hide();
+  }, [ready]);
+
+  // If the fonts fail to load, the app still works with the system font.
+  if (!ready) return null;
   return (
     <SessionProvider>
-      <StatusBar style="dark" />
+      <StatusBar style="light" />
       <Navigator />
     </SessionProvider>
   );
@@ -21,18 +42,23 @@ function Navigator() {
 
   if (state.status === 'loading') {
     return (
-      <Screen>
-        <ActivityIndicator accessibilityLabel="Loading" size="large" color={colors.primary} />
-      </Screen>
+      <View style={{ flex: 1, justifyContent: 'center', backgroundColor: colors.background }}>
+        <ActivityIndicator accessibilityLabel="Loading" size="large" color={colors.copper} />
+      </View>
     );
   }
   if (state.status === 'error') {
     return (
-      <Screen>
+      <Screen
+        footer={
+          <>
+            <Button label="Try again" onPress={retry} />
+            <Button label="Log out" kind="secondary" onPress={() => void signOut()} />
+          </>
+        }
+      >
         <Title>Can’t connect</Title>
         <Body>We couldn’t load your account. Check your internet and try again.</Body>
-        <Button label="Try again" onPress={retry} />
-        <Button label="Sign out" kind="secondary" onPress={() => void signOut()} />
       </Screen>
     );
   }
@@ -40,9 +66,11 @@ function Navigator() {
   const home =
     state.status === 'ready' ? '/' : state.status === 'needsProfile' ? '/setup-profile' : '/welcome';
   return (
-    <Stack screenOptions={{ headerShown: false }}>
+    <Stack
+      screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}
+    >
       <Stack.Protected guard={state.status === 'ready'} redirectTo={home}>
-        <Stack.Screen name="index" />
+        <Stack.Screen name="(tabs)" />
       </Stack.Protected>
       <Stack.Protected guard={state.status === 'needsProfile'} redirectTo={home}>
         <Stack.Screen name="setup-profile" />
