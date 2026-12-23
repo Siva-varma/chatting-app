@@ -1,8 +1,9 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { InboxStatus, useInboxRefresh } from '@/components/inbox-status';
-import { Avatar, Body, Button, ErrorText, TabScreen } from '@/components/ui';
+import { Avatar, Body, Button, ErrorText, IconButton, TabScreen } from '@/components/ui';
 import { answerRequest, ApiError, type ChatRequest } from '@/lib/api';
 import { useInbox } from '@/lib/inbox';
 import { colors, fonts } from '@/lib/theme';
@@ -45,18 +46,30 @@ function RequestCard({ request }: { request: ChatRequest }) {
     }
     await refresh();
     setBusy(null);
+    // The request and the chat share an ID.
+    if (choice === 'accept') router.push(`/chat/${request.id}`);
   }
 
   return (
     <View style={styles.card}>
       <View style={styles.person}>
-        <Avatar name={request.from.displayName} />
+        <Avatar person={request.from} />
         <View style={styles.names}>
           <Text numberOfLines={1} style={styles.name}>
             {request.from.displayName}
           </Text>
           <Text style={styles.username}>@{request.from.username}</Text>
         </View>
+        <IconButton
+          icon="flag"
+          label={`Report ${request.from.displayName}`}
+          onPress={() =>
+            router.push({
+              pathname: '/report',
+              params: { username: request.from.username, messageIds: request.messageId },
+            })
+          }
+        />
       </View>
       <Text style={styles.message}>{request.text}</Text>
       <ErrorText>{error}</ErrorText>

@@ -1,0 +1,77 @@
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { StyleSheet, Switch, Text, View } from 'react-native';
+
+import { Avatar, Button, Card, ErrorText, Row, TabScreen } from '@/components/ui';
+import { useLock } from '@/lib/lock';
+import { useSession } from '@/lib/session';
+import { signOut } from '@/lib/sign-in';
+import { colors, fonts } from '@/lib/theme';
+
+export default function Settings() {
+  const { state } = useSession();
+  const { enabled, setEnabled } = useLock();
+  const [error, setError] = useState('');
+  const [leaving, setLeaving] = useState(false);
+  if (state.status !== 'ready') return null;
+  const { profile } = state;
+
+  async function changeLock(next: boolean) {
+    setError('');
+    if (!(await setEnabled(next))) {
+      setError('That didn’t change. Your phone needs its own fingerprint, face or PIN lock first.');
+    }
+  }
+
+  return (
+    <TabScreen title="Settings">
+      <View style={styles.profile}>
+        <Avatar person={profile} size={64} />
+        <View style={styles.names}>
+          <Text style={styles.name}>{profile.displayName}</Text>
+          <Text selectable style={styles.username}>
+            @{profile.username}
+          </Text>
+        </View>
+      </View>
+      <Card>
+        <Row label="Edit profile" icon="person" onPress={() => router.push('/edit-profile')} />
+        <Row
+          label="App lock"
+          detail="Ask for your fingerprint, face or PIN"
+          icon="lock"
+          trailing={
+            <Switch
+              accessibilityLabel="App lock"
+              value={enabled}
+              onValueChange={(next) => void changeLock(next)}
+              trackColor={{ true: colors.copper, false: colors.border }}
+              thumbColor={colors.text}
+            />
+          }
+        />
+        <Row label="Blocked people" icon="flag" onPress={() => router.push('/blocked')} />
+      </Card>
+      <ErrorText>{error}</ErrorText>
+      <Button
+        label="Log out"
+        kind="secondary"
+        busy={leaving}
+        onPress={() => {
+          setLeaving(true);
+          void signOut().catch(() => setLeaving(false));
+        }}
+      />
+      <Card>
+        <Row label="Delete account" danger onPress={() => router.push('/delete-account')} />
+      </Card>
+    </TabScreen>
+  );
+}
+
+const styles = StyleSheet.create({
+  profile: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 4 },
+  names: { flex: 1, gap: 2 },
+  name: { fontFamily: fonts.titleBold, fontSize: 22, color: colors.text },
+  username: { fontFamily: fonts.body, fontSize: 15, color: colors.muted },
+});

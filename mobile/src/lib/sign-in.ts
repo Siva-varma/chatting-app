@@ -1,4 +1,5 @@
 import {
+  deleteUser,
   getAuth,
   GoogleAuthProvider,
   signInWithCredential,
@@ -6,6 +7,8 @@ import {
   signOut as firebaseSignOut,
 } from '@react-native-firebase/auth';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
+
+import { stopNotifications } from './notifications';
 
 GoogleSignin.configure({ webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID });
 
@@ -22,10 +25,21 @@ export function sendPhoneCode(phoneNumber: string) {
   return signInWithPhoneNumber(getAuth(), phoneNumber);
 }
 
+/** Returns false if Firebase refuses, which it does when the last sign-in was a while ago. */
+export async function deleteSignIn(): Promise<boolean> {
+  const user = getAuth().currentUser;
+  if (!user) return true;
+  return deleteUser(user).then(
+    () => true,
+    () => false,
+  );
+}
+
 export async function signOut(): Promise<void> {
+  await stopNotifications();
   // Also forget the Google account, so the next sign-in shows the account picker again.
   await GoogleSignin.signOut().catch(() => undefined);
-  await firebaseSignOut(getAuth());
+  if (getAuth().currentUser) await firebaseSignOut(getAuth());
 }
 
 /** Turns "+91 98765-43210" into "+919876543210", or returns null if it can't be a full number. */

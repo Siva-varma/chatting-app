@@ -94,7 +94,7 @@ export default function SetupProfile() {
       <Title>Pick your username</Title>
       <Body>It’s the only way people can find you. Your number and email stay hidden.</Body>
       <View style={styles.avatar}>
-        <Avatar name={displayName || username} size={96} />
+        <Avatar person={{ displayName: displayName || username }} size={96} />
       </View>
       <Field
         label="Username"

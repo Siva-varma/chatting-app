@@ -10,6 +10,10 @@ export const colors = {
   copperText: '#F0A582',
   onCopper: '#1C0D06',
   avatar: '#3D2115',
+  /** The bubbles of your own messages. */
+  mine: '#7A3E25',
+  /** Small text on `mine`. */
+  onMineSoft: '#F3D3C2',
   /** Only for errors and destructive actions. */
   error: '#FF6B6B',
 };

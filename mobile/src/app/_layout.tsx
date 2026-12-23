@@ -70,7 +70,7 @@ function Navigator() {
       screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}
     >
       <Stack.Protected guard={state.status === 'ready'} redirectTo={home}>
-        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="(main)" />
       </Stack.Protected>
       <Stack.Protected guard={state.status === 'needsProfile'} redirectTo={home}>
         <Stack.Screen name="setup-profile" />

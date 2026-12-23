@@ -3,7 +3,8 @@ import { useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Avatar, Body, Button, ErrorText, Field, TabScreen } from '@/components/ui';
-import { ApiError, findUser, type FoundUser, sendRequest } from '@/lib/api';
+import { ApiError, type Chat, findUser, type FoundUser, getChats, sendRequest } from '@/lib/api';
+import { useInbox } from '@/lib/inbox';
 import { colors, fonts } from '@/lib/theme';
 import { cleanUsername, isValidUsername } from '@/lib/username';
 
@@ -22,6 +23,7 @@ export default function Find() {
   const [error, setError] = useState('');
   const latestSearch = useRef(0);
 
+  const { chats, refresh } = useInbox();
   const username = cleanUsername(query);
 
   function changeQuery(value: string) {
@@ -60,6 +62,7 @@ export default function Find() {
     try {
       await sendRequest(user.username, text.trim());
       if (id === latestSearch.current) setFound({ ...user, relation: 'requested' });
+      void refresh();
     } catch (e) {
       if (id !== latestSearch.current) return;
       const code = e instanceof ApiError ? e.code : '';
@@ -71,6 +74,16 @@ export default function Find() {
       setError(errorMessage(e));
     }
     if (id === latestSearch.current) setBusy(null);
+  }
+
+  async function openChat(user: FoundUser) {
+    const isTheirs = (chat: Chat) => chat.with.username === user.username;
+    try {
+      const chat = chats?.find(isTheirs) ?? (await getChats()).find(isTheirs);
+      if (chat) router.push(`/chat/${chat.id}`);
+    } catch (e) {
+      setError(errorMessage(e));
+    }
   }
 
   return (
@@ -98,7 +111,7 @@ export default function Find() {
       <ErrorText>{error}</ErrorText>
       {found ? (
         <View style={styles.card}>
-          <Avatar name={found.displayName} size={96} />
+          <Avatar person={found} size={96} />
           <Text style={styles.name}>{found.displayName}</Text>
           <Body>@{found.username}</Body>
           <View style={styles.action}>
@@ -131,7 +144,13 @@ export default function Find() {
               <Text style={styles.note}>Request sent. It disappears after 7 days.</Text>
             ) : null}
             {found.relation === 'chatting' ? (
-              <Text style={styles.note}>You’re already connected.</Text>
+              <Button label="Open chat" onPress={() => void openChat(found)} />
+            ) : null}
+            {found.relation === 'blocked' ? (
+              <>
+                <Text style={styles.note}>You blocked this person.</Text>
+                <Button label="See blocked people" onPress={() => router.push('/blocked')} />
+              </>
             ) : null}
             {found.relation === 'self' ? <Text style={styles.note}>That’s you.</Text> : null}
           </View>

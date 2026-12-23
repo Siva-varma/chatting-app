@@ -1,6 +1,7 @@
 import { type PropsWithChildren, type ReactNode, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Pressable,
   type RefreshControlProps,
@@ -12,10 +13,12 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Svg, { Circle } from 'react-native-svg';
 
+import { API_URL } from '@/lib/api';
 import { colors, fonts } from '@/lib/theme';
 
-import { Icon } from './icon';
+import { Icon, type IconName } from './icon';
 
 /** A form-like screen. `footer` stays at the bottom, above the keyboard. */
 export function Screen({
@@ -27,14 +30,9 @@ export function Screen({
     <SafeAreaView style={styles.fill}>
       <KeyboardAvoidingView style={styles.fill} behavior="padding">
         {onBack ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-            onPress={onBack}
-            style={styles.back}
-          >
-            <Icon name="back" />
-          </Pressable>
+          <View style={styles.back}>
+            <IconButton icon="back" label="Back" onPress={onBack} />
+          </View>
         ) : null}
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           {children}
@@ -42,6 +40,27 @@ export function Screen({
         {footer ? <View style={styles.footer}>{footer}</View> : null}
       </KeyboardAvoidingView>
     </SafeAreaView>
+  );
+}
+
+export function IconButton({
+  icon,
+  label,
+  onPress,
+}: {
+  icon: IconName;
+  label: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => [styles.iconButton, pressed && styles.dimmed]}
+    >
+      <Icon name={icon} />
+    </Pressable>
   );
 }
 
@@ -106,12 +125,12 @@ export function Button({
 }: {
   label: string;
   onPress: () => void;
-  kind?: 'primary' | 'secondary';
+  kind?: 'primary' | 'secondary' | 'danger';
   icon?: ReactNode;
   disabled?: boolean;
   busy?: boolean;
 }) {
-  const textColor = kind === 'primary' ? colors.onCopper : colors.text;
+  const textColor = kind === 'secondary' ? colors.text : colors.onCopper;
   const inactive = disabled || busy;
   return (
     <Pressable
@@ -122,7 +141,7 @@ export function Button({
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
-        kind === 'primary' ? styles.primary : styles.secondary,
+        styles[kind],
         (pressed || inactive) && styles.dimmed,
       ]}
     >
@@ -179,19 +198,107 @@ export function Field({
   );
 }
 
-export function Avatar({ name, size = 52 }: { name: string; size?: number }) {
+/** `ring` is the share of time left, from 0 to 1, drawn around the picture. */
+export function Avatar({
+  person,
+  size = 52,
+  ring,
+}: {
+  person: { displayName: string; photoUrl?: string | null };
+  size?: number;
+  ring?: number | null;
+}) {
   // Spreading keeps letters outside the basic range, and emoji, in one piece.
-  const initial = [...name.trim()][0]?.toUpperCase() ?? '?';
+  const initial = [...person.displayName.trim()][0]?.toUpperCase() ?? '?';
+  const inner = ring == null ? size : size - 10;
+  const shape = { width: inner, height: inner, borderRadius: inner / 2 };
+  const length = Math.PI * (size - 3);
   return (
-    <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2 }]}>
-      <Text style={[styles.initial, { fontSize: size * 0.38 }]}>{initial}</Text>
+    <View style={[styles.avatarBox, { width: size, height: size }]}>
+      {person.photoUrl ? (
+        <Image accessible={false} source={{ uri: `${API_URL}${person.photoUrl}` }} style={shape} />
+      ) : (
+        <View style={[styles.avatar, shape]}>
+          <Text allowFontScaling={false} style={[styles.initial, { fontSize: inner * 0.38 }]}>
+            {initial}
+          </Text>
+        </View>
+      )}
+      {ring == null ? null : (
+        <Svg width={size} height={size} style={styles.ring}>
+          <Circle
+            cx={size / 2}
+            cy={size / 2}
+            r={(size - 3) / 2}
+            stroke={colors.border}
+            strokeWidth={3}
+            fill="none"
+          />
+          <Circle
+            cx={size / 2}
+            cy={size / 2}
+            r={(size - 3) / 2}
+            stroke={colors.copper}
+            strokeWidth={3}
+            strokeLinecap="round"
+            fill="none"
+            strokeDasharray={[length * ring, length]}
+            transform={`rotate(-90 ${size / 2} ${size / 2})`}
+          />
+        </Svg>
+      )}
     </View>
   );
 }
 
+/** A tappable line in a list of settings or actions. */
+export function Row({
+  label,
+  detail,
+  icon,
+  danger = false,
+  selected,
+  trailing,
+  onPress,
+}: {
+  label: string;
+  detail?: string;
+  icon?: IconName;
+  danger?: boolean;
+  /** For a row that is one choice of several. */
+  selected?: boolean;
+  trailing?: ReactNode;
+  onPress?: () => void;
+}) {
+  const color = danger ? colors.error : colors.text;
+  return (
+    <Pressable
+      accessible={onPress !== undefined}
+      accessibilityRole={selected === undefined ? (onPress ? 'button' : undefined) : 'radio'}
+      accessibilityState={selected === undefined ? undefined : { checked: selected }}
+      accessibilityLabel={detail ? `${label}. ${detail}` : label}
+      disabled={!onPress}
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, pressed && styles.dimmed]}
+    >
+      {icon ? <Icon name={icon} color={color} /> : null}
+      <View style={styles.rowText}>
+        <Text style={[styles.rowLabel, { color }]}>{label}</Text>
+        {detail ? <Text style={styles.rowDetail}>{detail}</Text> : null}
+      </View>
+      {trailing ?? (onPress ? <Icon name="chevron" size={20} color={colors.muted} /> : null)}
+    </Pressable>
+  );
+}
+
+export function Card({ children }: PropsWithChildren) {
+  return <View style={styles.card}>{children}</View>;
+}
+
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: colors.background },
-  back: { width: 48, height: 48, marginLeft: 12, alignItems: 'center', justifyContent: 'center' },
+  back: { flexDirection: 'row', paddingLeft: 12 },
+  iconButton: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   content: { flexGrow: 1, padding: 24, gap: 12 },
   footer: { paddingHorizontal: 24, paddingTop: 8, paddingBottom: 20, gap: 12 },
   tabContent: { flexGrow: 1, padding: 20, gap: 16 },
@@ -237,6 +344,21 @@ const styles = StyleSheet.create({
   },
   focused: { borderColor: colors.copper },
   trailing: { position: 'absolute', right: 16, top: 16 },
+  avatarBox: { alignItems: 'center', justifyContent: 'center' },
+  ring: { position: 'absolute' },
   avatar: { backgroundColor: colors.avatar, alignItems: 'center', justifyContent: 'center' },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    minHeight: 60,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  rowText: { flex: 1, gap: 2 },
+  rowLabel: { fontFamily: fonts.strong, fontSize: 16 },
+  rowDetail: { fontFamily: fonts.body, fontSize: 14, lineHeight: 19, color: colors.muted },
+  card: { backgroundColor: colors.card, borderRadius: 22, overflow: 'hidden' },
+  danger: { backgroundColor: colors.error },
   initial: { fontFamily: fonts.title, color: colors.text },
 });
