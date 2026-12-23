@@ -171,7 +171,9 @@ export default function ChatScreen() {
             {messages ? (
               <>
                 <Text style={styles.emptyTitle}>All burned away</Text>
-                <Body>Say something new. It lasts 24 hours after it’s seen.</Body>
+                <Text style={styles.emptyText}>
+                  Say something new. It lasts 24 hours after it’s seen.
+                </Text>
               </>
             ) : failed ? null : (
               <ActivityIndicator accessibilityLabel="Loading" color={colors.copper} />
@@ -312,6 +314,7 @@ const styles = StyleSheet.create({
   list: { padding: 14, gap: 10 },
   middle: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8, padding: 24 },
   emptyTitle: { fontFamily: fonts.title, fontSize: 24, color: colors.text },
+  emptyText: { fontFamily: fonts.body, fontSize: 16, color: colors.muted, textAlign: 'center' },
   bubble: {
     maxWidth: '82%',
     minWidth: 110,

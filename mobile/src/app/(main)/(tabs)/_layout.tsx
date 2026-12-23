@@ -31,7 +31,7 @@ export default function TabsLayout() {
         tabBarStyle: {
           backgroundColor: colors.card,
           borderTopWidth: 0,
-          height: 64 + insets.bottom,
+          height: 70 + insets.bottom,
         },
         tabBarLabelStyle: { fontFamily: fonts.strong, fontSize: 13, lineHeight: 18 },
         tabBarBadgeStyle: { backgroundColor: colors.copper, color: colors.onCopper },

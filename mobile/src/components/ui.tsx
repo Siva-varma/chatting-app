@@ -271,22 +271,27 @@ export function Row({
   onPress?: () => void;
 }) {
   const color = danger ? colors.error : colors.text;
-  return (
-    <Pressable
-      accessible={onPress !== undefined}
-      accessibilityRole={selected === undefined ? (onPress ? 'button' : undefined) : 'radio'}
-      accessibilityState={selected === undefined ? undefined : { checked: selected }}
-      accessibilityLabel={detail ? `${label}. ${detail}` : label}
-      disabled={!onPress}
-      onPress={onPress}
-      style={({ pressed }) => [styles.row, pressed && styles.dimmed]}
-    >
+  const content = (
+    <>
       {icon ? <Icon name={icon} color={color} /> : null}
       <View style={styles.rowText}>
         <Text style={[styles.rowLabel, { color }]}>{label}</Text>
         {detail ? <Text style={styles.rowDetail}>{detail}</Text> : null}
       </View>
       {trailing ?? (onPress ? <Icon name="chevron" size={20} color={colors.muted} /> : null)}
+    </>
+  );
+  // A row with its own control, such as a switch, must not be a button around it.
+  if (!onPress) return <View style={styles.row}>{content}</View>;
+  return (
+    <Pressable
+      accessibilityRole={selected === undefined ? 'button' : 'radio'}
+      accessibilityState={selected === undefined ? undefined : { checked: selected }}
+      accessibilityLabel={detail ? `${label}. ${detail}` : label}
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, pressed && styles.dimmed]}
+    >
+      {content}
     </Pressable>
   );
 }
