@@ -62,6 +62,14 @@
           "color": "#E08A62",
           "defaultChannel": "messages"
         }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "kotlinVersion": "2.3.21"
+          }
+        }
       ]
     ]
   }
