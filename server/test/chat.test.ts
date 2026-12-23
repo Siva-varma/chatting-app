@@ -214,7 +214,9 @@ describe('live updates', () => {
     await post('alice', '/requests', { username: 'bob_1', text: 'Hi' });
     await bob.find('inbox');
     const [incoming] = (await get('bob', '/requests')).body;
+    const waiting = (await get('alice', '/chats')).body;
     await post('bob', `/requests/${incoming.id}/decline`).expect(200);
+    expect((await get('alice', '/chats')).body).toEqual(waiting);
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(alice.events).toEqual([]);
   });

@@ -8,6 +8,15 @@ export const UNSEEN_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
 export const SEEN_LIFETIME_MS = 24 * 60 * 60 * 1000;
 const PAGE_SIZE = 50;
 
+interface Summary {
+  messages: number;
+  unread: number;
+  unseen: number;
+  /** When the chat will be empty. Null while a message is still waiting to be seen. */
+  burnsAt: Date | null;
+}
+const NO_SUMMARY: Summary = { messages: 0, unread: 0, unseen: 0, burnsAt: null };
+
 export interface ConversationDoc {
   _id: ObjectId;
   /** Both user IDs in sorted order, so a pair can only ever have one conversation. */
@@ -206,24 +215,31 @@ export class ConversationStore {
       .limit(200)
       .toArray();
     const people = await this.people(me, found);
-    const summaries = await this.summaries(me, found, now);
+    const accepted = found.filter((c) => c.status === 'accepted');
+    const summaries = await this.summaries(me, accepted, now);
     return found.flatMap((c) => {
       const id = c._id.toHexString();
       const other = people.get(id);
       if (!other) return [];
-      const status = c.status === 'accepted' ? ('chatting' as const) : ('requested' as const);
-      return [{ id, with: other, status, lastMessageAt: c.lastMessageAt, ...summaries.get(id) }];
+      const connected = c.status === 'accepted';
+      const status: 'chatting' | 'requested' = connected ? 'chatting' : 'requested';
+      // A declined request has lost its message, so a count would give the decline away.
+      const summary = (connected && summaries.get(id)) || NO_SUMMARY;
+      return [{ id, with: other, status, lastMessageAt: c.lastMessageAt, ...summary }];
     });
   }
 
-  private async summaries(me: ObjectId, conversations: ConversationDoc[], now: Date) {
+  private async summaries(
+    me: ObjectId,
+    conversations: ConversationDoc[],
+    now: Date,
+  ): Promise<Map<string, Summary>> {
     const rows = await this.messages
       .aggregate<{
         _id: ObjectId;
         messages: number;
         unread: number;
         unseen: number;
-        lastSeenAt: Date | null;
         burnsAt: Date;
       }>([
         {
@@ -242,28 +258,19 @@ export class ConversationStore {
                 $cond: [{ $and: [{ $eq: ['$seenAt', null] }, { $ne: ['$senderId', me] }] }, 1, 0],
               },
             },
-            lastSeenAt: { $max: '$seenAt' },
             burnsAt: { $max: '$expiresAt' },
           },
         },
       ])
       .toArray();
     const byId = new Map(rows.map((row) => [row._id.toHexString(), row]));
-    return new Map(
+    return new Map<string, Summary>(
       conversations.map((c) => {
         const id = c._id.toHexString();
         const row = byId.get(id);
-        return [
-          id,
-          {
-            messages: row?.messages ?? 0,
-            unread: row?.unread ?? 0,
-            unseen: row?.unseen ?? 0,
-            lastSeenAt: row?.lastSeenAt ?? null,
-            /** When the chat will be empty. Null while a message is still waiting to be seen. */
-            burnsAt: row && row.unseen === 0 ? row.burnsAt : null,
-          },
-        ] as const;
+        if (!row) return [id, NO_SUMMARY] as const;
+        const { messages, unread, unseen } = row;
+        return [id, { messages, unread, unseen, burnsAt: unseen === 0 ? row.burnsAt : null }] as const;
       }),
     );
   }
