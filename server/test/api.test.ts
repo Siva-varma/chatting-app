@@ -2,33 +2,44 @@ import { randomUUID } from 'node:crypto';
 import { MongoClient } from 'mongodb';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createApp } from '../src/app.js';
-import { ConversationStore, UNSEEN_LIFETIME_MS } from '../src/conversations.js';
-import { UserStore } from '../src/users.js';
+import { UNSEEN_LIFETIME_MS } from '../src/conversations.js';
+import { createService } from '../src/service.js';
 
 // Needs a running MongoDB. Each run uses its own throwaway database.
 const mongo = new MongoClient(process.env.TEST_MONGODB_URI ?? 'mongodb://localhost:27017', {
   serverSelectionTimeoutMS: 5000,
 });
 const db = mongo.db(`ashlet_test_${randomUUID().slice(0, 8)}`);
-const users = new UserStore(db);
-const conversations = new ConversationStore(db);
-
 // Stands in for Firebase: the token "token-alice" belongs to the user "alice".
 const verifyToken = async (token: string) => {
   if (!token.startsWith('token-')) throw new Error('bad token');
   return token.slice('token-'.length);
 };
-const app = createApp({ users, conversations, verifyToken });
+let service: Awaited<ReturnType<typeof createService>>;
+let app: typeof service.app;
+let conversations: typeof service.conversations;
+let users: typeof service.users;
+const pushed: string[][] = [];
+const deletedSignIns: string[] = [];
 const as = (name: string) => ({ Authorization: `Bearer token-${name}` });
 
 beforeAll(async () => {
   await mongo.connect();
-  await users.createIndexes();
-  await conversations.createIndexes();
+  service = await createService({
+    db,
+    verifyToken,
+    sendPush: async (tokens) => {
+      pushed.push(tokens);
+      return tokens.filter((token) => token.startsWith('gone'));
+    },
+    deleteSignIn: async (uid) => void deletedSignIns.push(uid),
+  });
+  ({ app, conversations, users } = service);
 });
 beforeEach(async () => {
-  for (const name of ['users', 'conversations', 'messages']) await db.collection(name).deleteMany({});
+  pushed.length = 0;
+  const names = ['users', 'conversations', 'messages', 'blocks', 'reports', 'photos', 'devices'];
+  for (const name of names) await db.collection(name).deleteMany({});
 });
 afterAll(async () => {
   await db.dropDatabase();
@@ -130,7 +141,8 @@ describe('username availability', () => {
   });
 
   it('is rate limited per account', async () => {
-    const limited = createApp({ users, conversations, verifyToken, usernameChecksPerMinute: 2 });
+    const limits = { usernameChecksPerMinute: 2 };
+    const { app: limited } = await createService({ db, verifyToken, limits });
     const hit = (name: string) =>
       request(limited).get('/usernames/cloudy/availability').set(as(name));
     await hit('bob').expect(200);
@@ -200,7 +212,7 @@ describe('chat requests', () => {
     expect(await chats('alice')).toMatchObject([{ status: 'requested' }]);
     await send('alice', 'bob').expect(409, { error: 'ALREADY_REQUESTED' });
 
-    // Bob can change his mind and ask Alice instead.
+    // the decliner can change their mind and ask Alice instead.
     expect(await relation('bob', 'alice')).toBe('none');
     await send('bob', 'alice').expect(201);
     expect(await inbox('alice')).toHaveLength(1);

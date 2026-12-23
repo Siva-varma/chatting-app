@@ -5,6 +5,19 @@ const schema = z.object({
   MONGODB_URI: z.string().min(1),
   MONGODB_DB: z.string().min(1).default('ashlet'),
   FIREBASE_PROJECT_ID: z.string().min(1),
+  /** The service account key as JSON. Needed for notifications and for deleting accounts fully. */
+  FIREBASE_SERVICE_ACCOUNT: z
+    .string()
+    .optional()
+    .transform((json, ctx) => {
+      if (!json) return undefined;
+      try {
+        return JSON.parse(json) as Record<string, string>;
+      } catch {
+        ctx.addIssue({ code: 'custom', message: 'Not valid JSON' });
+        return z.NEVER;
+      }
+    }),
 });
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
