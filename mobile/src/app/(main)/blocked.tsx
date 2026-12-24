@@ -4,9 +4,11 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { Avatar, Body, Button, ErrorText, Screen, Title } from '@/components/ui';
 import { getBlocked, type Profile, setBlocked } from '@/lib/api';
-import { colors, fonts } from '@/lib/theme';
+import { fonts, themed, useColors } from '@/lib/theme';
 
 export default function Blocked() {
+  const styles = useStyles();
+  const colors = useColors();
   const [people, setPeople] = useState<Profile[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -69,9 +71,11 @@ export default function Blocked() {
   );
 }
 
-const styles = StyleSheet.create({
-  person: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 68 },
-  names: { flex: 1, gap: 2 },
-  name: { fontFamily: fonts.strong, fontSize: 17, color: colors.text },
-  username: { fontFamily: fonts.body, fontSize: 14, color: colors.muted },
-});
+const useStyles = themed((colors) =>
+  StyleSheet.create({
+    person: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 68 },
+    names: { flex: 1, gap: 2 },
+    name: { fontFamily: fonts.strong, fontSize: 17, color: colors.text },
+    username: { fontFamily: fonts.body, fontSize: 14, color: colors.muted },
+  }),
+);

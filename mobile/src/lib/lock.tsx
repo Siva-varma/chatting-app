@@ -13,9 +13,10 @@ import {
 import { AppState, Keyboard, StyleSheet, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
+import { Pop } from '@/components/motion';
 import { Body, Button, Screen, Title } from '@/components/ui';
 
-import { colors } from './theme';
+import { themed, useColors } from './theme';
 
 const KEY = 'app-lock';
 /** Long enough to answer a call or copy a code without unlocking again. */
@@ -32,6 +33,8 @@ type Lock = {
 const LockContext = createContext<Lock | null>(null);
 
 export function LockProvider({ children }: PropsWithChildren) {
+  const styles = useStyles();
+  const colors = useColors();
   const [enabled, setEnabledState] = useState(() => SecureStore.getItem(KEY) === 'on');
   const [locked, setLocked] = useState(enabled);
   const [active, setActive] = useState(AppState.currentState !== 'background');
@@ -117,7 +120,9 @@ export function LockProvider({ children }: PropsWithChildren) {
         <View style={styles.cover}>
           <Screen footer={<Button label="Unlock" onPress={() => void unlock()} />}>
             <View style={styles.middle}>
-              <Icon name="lock" size={56} color={colors.copperText} />
+              <Pop>
+                <Icon name="lock" size={56} color={colors.copperText} />
+              </Pop>
               <Title>Ashlet is locked</Title>
               <Body>Use your fingerprint, face or phone PIN.</Body>
             </View>
@@ -134,8 +139,10 @@ export function useLock(): Lock {
   return lock;
 }
 
-const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  cover: { ...StyleSheet.absoluteFill, backgroundColor: colors.background },
-  middle: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14 },
-});
+const useStyles = themed((colors) =>
+  StyleSheet.create({
+    fill: { flex: 1 },
+    cover: { ...StyleSheet.absoluteFill, backgroundColor: colors.background },
+    middle: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14 },
+  }),
+);

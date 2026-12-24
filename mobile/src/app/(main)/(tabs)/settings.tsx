@@ -2,13 +2,16 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Switch, Text, View } from 'react-native';
 
+import { ThemePicker } from '@/components/theme-picker';
 import { Avatar, Button, Card, ErrorText, Row, TabScreen } from '@/components/ui';
 import { useLock } from '@/lib/lock';
 import { useSession } from '@/lib/session';
 import { signOut } from '@/lib/sign-in';
-import { colors, fonts } from '@/lib/theme';
+import { fonts, themed, useColors } from '@/lib/theme';
 
 export default function Settings() {
+  const styles = useStyles();
+  const colors = useColors();
   const { state } = useSession();
   const { enabled, setEnabled } = useLock();
   const [error, setError] = useState('');
@@ -46,13 +49,14 @@ export default function Settings() {
               value={enabled}
               onValueChange={(next) => void changeLock(next)}
               trackColor={{ true: colors.copper, false: colors.border }}
-              thumbColor={colors.text}
+              thumbColor="#FFFFFF"
             />
           }
         />
         <Row label="Blocked people" icon="flag" onPress={() => router.push('/blocked')} />
       </Card>
       <ErrorText>{error}</ErrorText>
+      <ThemePicker />
       <Button
         label="Log out"
         kind="secondary"
@@ -69,9 +73,11 @@ export default function Settings() {
   );
 }
 
-const styles = StyleSheet.create({
-  profile: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 4 },
-  names: { flex: 1, gap: 2 },
-  name: { fontFamily: fonts.titleBold, fontSize: 22, color: colors.text },
-  username: { fontFamily: fonts.body, fontSize: 15, color: colors.muted },
-});
+const useStyles = themed((colors) =>
+  StyleSheet.create({
+    profile: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 4 },
+    names: { flex: 1, gap: 2 },
+    name: { fontFamily: fonts.titleBold, fontSize: 22, color: colors.text },
+    username: { fontFamily: fonts.body, fontSize: 15, color: colors.muted },
+  }),
+);

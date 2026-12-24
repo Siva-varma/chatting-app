@@ -5,13 +5,14 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Avatar, Body, Button, Card, ErrorText, Row, Screen, Title } from '@/components/ui';
 import { getMessages, setBlocked } from '@/lib/api';
 import { useInbox } from '@/lib/inbox';
-import { colors, fonts } from '@/lib/theme';
+import { fonts, themed } from '@/lib/theme';
 
 /** How many of their latest messages go with a report made from here. */
 const REPORTED_MESSAGES = 5;
 
 /** The other person in a chat. `id` is the chat's ID. */
 export default function Person() {
+  const styles = useStyles();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { chats, refresh } = useInbox();
   const chat = chats?.find((c) => c.id === id);
@@ -65,8 +66,8 @@ export default function Person() {
         <View style={styles.confirm}>
           <Text style={styles.question}>Block {displayName}?</Text>
           <Body>
-            This chat is deleted for both of you, and they can’t find you or message you. They aren’t
-            told.
+            This chat is deleted for both of you, and they can’t find you or message you. They
+            aren’t told.
           </Body>
           <Button label="Block" kind="danger" onPress={() => void block()} busy={busy} />
           <Button label="Cancel" kind="secondary" onPress={() => setConfirming(false)} />
@@ -87,9 +88,11 @@ export default function Person() {
   );
 }
 
-const styles = StyleSheet.create({
-  top: { alignItems: 'center', gap: 8, paddingBottom: 20 },
-  name: { fontFamily: fonts.title, fontSize: 28, color: colors.text, textAlign: 'center' },
-  confirm: { gap: 12 },
-  question: { fontFamily: fonts.titleBold, fontSize: 22, color: colors.text },
-});
+const useStyles = themed((colors) =>
+  StyleSheet.create({
+    top: { alignItems: 'center', gap: 8, paddingBottom: 20 },
+    name: { fontFamily: fonts.title, fontSize: 28, color: colors.text, textAlign: 'center' },
+    confirm: { gap: 12 },
+    question: { fontFamily: fonts.titleBold, fontSize: 22, color: colors.text },
+  }),
+);

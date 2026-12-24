@@ -1,7 +1,7 @@
 import * as Notifications from 'expo-notifications';
 
 import { addDevice, removeDevice } from './api';
-import { colors } from './theme';
+import { brandCopper } from './theme';
 
 let registered: string | null = null;
 
@@ -22,7 +22,7 @@ export async function setUpNotifications(): Promise<void> {
       name: 'Messages and requests',
       // eslint-disable-next-line import/namespace -- it exists; the rule can't see through the re-export
       importance: Notifications.AndroidImportance.HIGH,
-      lightColor: colors.copper,
+      lightColor: brandCopper,
     });
     if (!(await Notifications.requestPermissionsAsync()).granted) return;
     const token = String((await Notifications.getDevicePushTokenAsync()).data);

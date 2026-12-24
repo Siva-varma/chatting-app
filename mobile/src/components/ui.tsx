@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Image,
   KeyboardAvoidingView,
-  Pressable,
   type RefreshControlProps,
   ScrollView,
   StyleSheet,
@@ -16,9 +15,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 
 import { API_URL } from '@/lib/api';
-import { colors, fonts } from '@/lib/theme';
+import { fonts, themed, useColors } from '@/lib/theme';
 
 import { Icon, type IconName } from './icon';
+import { Press } from './motion';
 
 /** A form-like screen. `footer` stays at the bottom, above the keyboard. */
 export function Screen({
@@ -26,6 +26,7 @@ export function Screen({
   footer,
   onBack,
 }: PropsWithChildren<{ footer?: ReactNode; onBack?: () => void }>) {
+  const styles = useStyles();
   return (
     <SafeAreaView style={styles.fill}>
       <KeyboardAvoidingView style={styles.fill} behavior="padding">
@@ -52,15 +53,17 @@ export function IconButton({
   label: string;
   onPress: () => void;
 }) {
+  const styles = useStyles();
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      style={({ pressed }) => [styles.iconButton, pressed && styles.dimmed]}
+      squash={0.8}
+      style={styles.iconButton}
     >
       <Icon name={icon} />
-    </Pressable>
+    </Press>
   );
 }
 
@@ -75,6 +78,7 @@ export function TabScreen({
   subtitle?: string;
   refreshControl?: React.ReactElement<RefreshControlProps>;
 }>) {
+  const styles = useStyles();
   return (
     <SafeAreaView style={styles.fill} edges={['top', 'left', 'right']}>
       <ScrollView
@@ -93,6 +97,7 @@ export function TabScreen({
 }
 
 export function Title({ children, large = false }: PropsWithChildren<{ large?: boolean }>) {
+  const styles = useStyles();
   return (
     <Text accessibilityRole="header" style={[styles.title, large && styles.titleLarge]}>
       {children}
@@ -101,10 +106,13 @@ export function Title({ children, large = false }: PropsWithChildren<{ large?: b
 }
 
 export function Body({ children, small = false }: PropsWithChildren<{ small?: boolean }>) {
+  const styles = useStyles();
   return <Text style={[styles.body, small && styles.bodySmall]}>{children}</Text>;
 }
 
 export function ErrorText({ children }: PropsWithChildren) {
+  const styles = useStyles();
+  const colors = useColors();
   return children ? (
     <View style={styles.errorRow}>
       <Icon name="warning" size={20} color={colors.error} />
@@ -130,20 +138,19 @@ export function Button({
   disabled?: boolean;
   busy?: boolean;
 }) {
-  const textColor = kind === 'secondary' ? colors.text : colors.onCopper;
+  const styles = useStyles();
+  const colors = useColors();
+  const textColor =
+    kind === 'secondary' ? colors.text : kind === 'danger' ? colors.onError : colors.onCopper;
   const inactive = disabled || busy;
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled: inactive, busy }}
       disabled={inactive}
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.button,
-        styles[kind],
-        (pressed || inactive) && styles.dimmed,
-      ]}
+      style={[styles.button, styles[kind], inactive && styles.dimmed]}
     >
       {busy ? (
         <ActivityIndicator color={textColor} />
@@ -153,20 +160,22 @@ export function Button({
           <Text style={[styles.buttonText, { color: textColor }]}>{label}</Text>
         </>
       )}
-    </Pressable>
+    </Press>
   );
 }
 
 export function Field({
   label,
   hint,
-  hintColor = colors.muted,
+  hintColor,
   trailing,
   onFocus,
   onBlur,
   style,
   ...input
 }: TextInputProps & { label: string; hint?: string; hintColor?: string; trailing?: ReactNode }) {
+  const styles = useStyles();
+  const colors = useColors();
   const [focused, setFocused] = useState(false);
   return (
     <View style={styles.field}>
@@ -190,7 +199,10 @@ export function Field({
         {trailing ? <View style={styles.trailing}>{trailing}</View> : null}
       </View>
       {hint ? (
-        <Text accessibilityLiveRegion="polite" style={[styles.hint, { color: hintColor }]}>
+        <Text
+          accessibilityLiveRegion="polite"
+          style={[styles.hint, { color: hintColor ?? colors.muted }]}
+        >
           {hint}
         </Text>
       ) : null}
@@ -208,6 +220,8 @@ export function Avatar({
   size?: number;
   ring?: number | null;
 }) {
+  const styles = useStyles();
+  const colors = useColors();
   // Spreading keeps letters outside the basic range, and emoji, in one piece.
   const initial = [...person.displayName.trim()][0]?.toUpperCase() ?? '?';
   const inner = ring == null ? size : size - 10;
@@ -270,6 +284,8 @@ export function Row({
   trailing?: ReactNode;
   onPress?: () => void;
 }) {
+  const styles = useStyles();
+  const colors = useColors();
   const color = danger ? colors.error : colors.text;
   const content = (
     <>
@@ -284,86 +300,90 @@ export function Row({
   // A row with its own control, such as a switch, must not be a button around it.
   if (!onPress) return <View style={styles.row}>{content}</View>;
   return (
-    <Pressable
+    <Press
       accessibilityRole={selected === undefined ? 'button' : 'radio'}
       accessibilityState={selected === undefined ? undefined : { checked: selected }}
       accessibilityLabel={detail ? `${label}. ${detail}` : label}
       onPress={onPress}
-      style={({ pressed }) => [styles.row, pressed && styles.dimmed]}
+      squash={0.97}
+      style={styles.row}
     >
       {content}
-    </Pressable>
+    </Press>
   );
 }
 
 export function Card({ children }: PropsWithChildren) {
+  const styles = useStyles();
   return <View style={styles.card}>{children}</View>;
 }
 
-const styles = StyleSheet.create({
-  fill: { flex: 1, backgroundColor: colors.background },
-  back: { flexDirection: 'row', paddingLeft: 12 },
-  iconButton: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
-  content: { flexGrow: 1, padding: 24, gap: 12 },
-  footer: { paddingHorizontal: 24, paddingTop: 8, paddingBottom: 20, gap: 12 },
-  tabContent: { flexGrow: 1, padding: 20, gap: 16 },
-  tabHeader: { gap: 6, paddingTop: 8 },
-  title: {
-    fontFamily: fonts.title,
-    fontSize: 32,
-    lineHeight: 37,
-    letterSpacing: -0.6,
-    color: colors.text,
-  },
-  titleLarge: { fontSize: 42, lineHeight: 47 },
-  body: { fontFamily: fonts.body, fontSize: 16, lineHeight: 23, color: colors.muted },
-  bodySmall: { fontSize: 15, lineHeight: 22 },
-  errorRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  error: { flex: 1, fontFamily: fonts.strong, fontSize: 15, lineHeight: 21, color: colors.error },
-  button: {
-    minHeight: 54,
-    borderRadius: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 12,
-    paddingHorizontal: 16,
-  },
-  primary: { backgroundColor: colors.copper },
-  secondary: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
-  dimmed: { opacity: 0.55 },
-  buttonText: { fontFamily: fonts.strong, fontSize: 17 },
-  field: { gap: 8 },
-  label: { fontFamily: fonts.strong, fontSize: 14, color: colors.text },
-  hint: { fontFamily: fonts.body, fontSize: 14, lineHeight: 20 },
-  input: {
-    minHeight: 56,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    borderRadius: 16,
-    backgroundColor: colors.card,
-    paddingHorizontal: 16,
-    fontFamily: fonts.body,
-    fontSize: 18,
-    color: colors.text,
-  },
-  focused: { borderColor: colors.copper },
-  trailing: { position: 'absolute', right: 16, top: 16 },
-  avatarBox: { alignItems: 'center', justifyContent: 'center' },
-  ring: { position: 'absolute' },
-  avatar: { backgroundColor: colors.avatar, alignItems: 'center', justifyContent: 'center' },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    minHeight: 60,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  rowText: { flex: 1, gap: 2 },
-  rowLabel: { fontFamily: fonts.strong, fontSize: 16 },
-  rowDetail: { fontFamily: fonts.body, fontSize: 14, lineHeight: 19, color: colors.muted },
-  card: { backgroundColor: colors.card, borderRadius: 22, overflow: 'hidden' },
-  danger: { backgroundColor: colors.error },
-  initial: { fontFamily: fonts.title, color: colors.text },
-});
+const useStyles = themed((colors) =>
+  StyleSheet.create({
+    fill: { flex: 1, backgroundColor: colors.background },
+    back: { flexDirection: 'row', paddingLeft: 12 },
+    iconButton: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+    content: { flexGrow: 1, padding: 24, gap: 12 },
+    footer: { paddingHorizontal: 24, paddingTop: 8, paddingBottom: 20, gap: 12 },
+    tabContent: { flexGrow: 1, padding: 20, gap: 16 },
+    tabHeader: { gap: 6, paddingTop: 8 },
+    title: {
+      fontFamily: fonts.title,
+      fontSize: 32,
+      lineHeight: 37,
+      letterSpacing: -0.6,
+      color: colors.text,
+    },
+    titleLarge: { fontSize: 42, lineHeight: 47 },
+    body: { fontFamily: fonts.body, fontSize: 16, lineHeight: 23, color: colors.muted },
+    bodySmall: { fontSize: 15, lineHeight: 22 },
+    errorRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    error: { flex: 1, fontFamily: fonts.strong, fontSize: 15, lineHeight: 21, color: colors.error },
+    button: {
+      minHeight: 54,
+      borderRadius: 16,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 12,
+      paddingHorizontal: 16,
+    },
+    primary: { backgroundColor: colors.copper },
+    secondary: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
+    dimmed: { opacity: 0.55 },
+    buttonText: { fontFamily: fonts.strong, fontSize: 17 },
+    field: { gap: 8 },
+    label: { fontFamily: fonts.strong, fontSize: 14, color: colors.text },
+    hint: { fontFamily: fonts.body, fontSize: 14, lineHeight: 20 },
+    input: {
+      minHeight: 56,
+      borderWidth: 1.5,
+      borderColor: colors.border,
+      borderRadius: 16,
+      backgroundColor: colors.card,
+      paddingHorizontal: 16,
+      fontFamily: fonts.body,
+      fontSize: 18,
+      color: colors.text,
+    },
+    focused: { borderColor: colors.copper },
+    trailing: { position: 'absolute', right: 16, top: 16 },
+    avatarBox: { alignItems: 'center', justifyContent: 'center' },
+    ring: { position: 'absolute' },
+    avatar: { backgroundColor: colors.avatar, alignItems: 'center', justifyContent: 'center' },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 14,
+      minHeight: 60,
+      paddingHorizontal: 16,
+      paddingVertical: 10,
+    },
+    rowText: { flex: 1, gap: 2 },
+    rowLabel: { fontFamily: fonts.strong, fontSize: 16 },
+    rowDetail: { fontFamily: fonts.body, fontSize: 14, lineHeight: 19, color: colors.muted },
+    card: { backgroundColor: colors.card, borderRadius: 22, overflow: 'hidden' },
+    danger: { backgroundColor: colors.error },
+    initial: { fontFamily: fonts.title, color: colors.text },
+  }),
+);

@@ -5,12 +5,13 @@ import { StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Body, Button, ErrorText, Field, Screen, Title } from '@/components/ui';
 import { normalizePhone, sendPhoneCode, signInErrorMessage } from '@/lib/sign-in';
-import { colors, fonts } from '@/lib/theme';
+import { fonts, themed } from '@/lib/theme';
 
 const RESEND_SECONDS = 60;
 const CODE_LENGTH = 6;
 
 export default function Phone() {
+  const styles = useStyles();
   const [country, setCountry] = useState('+91');
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
@@ -97,7 +98,14 @@ export default function Phone() {
   return (
     <Screen
       onBack={changeNumber}
-      footer={<Button label="Verify" onPress={verify} busy={busy} disabled={code.length !== CODE_LENGTH} />}
+      footer={
+        <Button
+          label="Verify"
+          onPress={verify}
+          busy={busy}
+          disabled={code.length !== CODE_LENGTH}
+        />
+      }
     >
       <Title>Enter the code</Title>
       <Body>
@@ -117,6 +125,7 @@ export default function Phone() {
 
 /** Six boxes drawn under one invisible input, so pasting and SMS autofill work as usual. */
 function CodeInput({ value, onChange }: { value: string; onChange: (code: string) => void }) {
+  const styles = useStyles();
   return (
     <View style={styles.code}>
       {Array.from({ length: CODE_LENGTH }, (_, i) => (
@@ -139,22 +148,24 @@ function CodeInput({ value, onChange }: { value: string; onChange: (code: string
   );
 }
 
-const styles = StyleSheet.create({
-  number: { flexDirection: 'row', gap: 10, paddingTop: 12 },
-  country: { width: 96 },
-  rest: { flex: 1 },
-  code: { flexDirection: 'row', gap: 8, paddingVertical: 12 },
-  digit: {
-    flex: 1,
-    height: 64,
-    borderRadius: 16,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    backgroundColor: colors.card,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  current: { borderColor: colors.copper },
-  digitText: { fontFamily: fonts.titleBold, fontSize: 28, color: colors.text },
-  hiddenInput: { ...StyleSheet.absoluteFill, opacity: 0.02, color: 'transparent' },
-});
+const useStyles = themed((colors) =>
+  StyleSheet.create({
+    number: { flexDirection: 'row', gap: 10, paddingTop: 12 },
+    country: { width: 96 },
+    rest: { flex: 1 },
+    code: { flexDirection: 'row', gap: 8, paddingVertical: 12 },
+    digit: {
+      flex: 1,
+      height: 64,
+      borderRadius: 16,
+      borderWidth: 1.5,
+      borderColor: colors.border,
+      backgroundColor: colors.card,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    current: { borderColor: colors.copper },
+    digitText: { fontFamily: fonts.titleBold, fontSize: 28, color: colors.text },
+    hiddenInput: { ...StyleSheet.absoluteFill, opacity: 0.02, color: 'transparent' },
+  }),
+);

@@ -14,25 +14,46 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Icon, type IconName } from '@/components/icon';
+import {
+  Burst,
+  Embers,
+  Fuse,
+  Launch,
+  MessageMotion,
+  Press,
+  TypingBubble,
+} from '@/components/motion';
 import { Avatar, Body, Button, ErrorText, IconButton, Screen, Title } from '@/components/ui';
-import type { Message } from '@/lib/api';
+import { type Message, serverNow } from '@/lib/api';
 import { useInbox } from '@/lib/inbox';
 import { sendTyping } from '@/lib/live';
 import { useLock } from '@/lib/lock';
 import { type Outgoing, useMessages } from '@/lib/messages';
-import { colors, fonts } from '@/lib/theme';
+import { fonts, themed, useColors } from '@/lib/theme';
 import { clockTime, lastSeen, shareLeft, timeLeft, useNow } from '@/lib/time';
+
+const GAP = 10;
+/**
+ * How long a message stays after its time is up, to burn away on the screen. A little longer than
+ * `useNow` waits between updates, so the moment is never missed.
+ */
+const BURN_WINDOW_MS = 10_500;
 
 type Item = { key: string; message: Message } | { key: string; outgoing: Outgoing };
 
 const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
 export default function ChatScreen() {
+  const styles = useStyles();
+  const colors = useColors();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { chats, typing } = useInbox();
   const chat = chats?.find((c) => c.id === id && c.status === 'chatting');
   const { messages, outgoing, failed, gone, load, loadMore, send, resend, seen } = useMessages(id);
   const now = useNow();
+  // Only messages from after this moment fly in, not the ones that were already here.
+  const [openedAt] = useState(serverNow);
+  const [launches, setLaunches] = useState(0);
   const focused = useIsFocused();
   const { visible } = useLock();
   const [text, setText] = useState('');
@@ -44,7 +65,7 @@ export default function ChatScreen() {
     () => [
       ...outgoing.map((item) => ({ key: item.clientId, outgoing: item })),
       ...(messages ?? [])
-        .filter((message) => Date.parse(message.expiresAt) > now)
+        .filter((message) => Date.parse(message.expiresAt) > now - BURN_WINDOW_MS)
         // A resent message can come back before its "sending" copy is cleared.
         .filter((message) => !outgoing.some((o) => o.clientId === message.clientId))
         .map((message) => ({ key: message.clientId, message })),
@@ -56,7 +77,9 @@ export default function ChatScreen() {
   useEffect(() => {
     if (!focused || !visible) return;
     const ids = (messages ?? [])
-      .filter((m) => !m.mine && !m.seenAt && onScreen.has(m.clientId) && !reporting.current.has(m.id))
+      .filter(
+        (m) => !m.mine && !m.seenAt && onScreen.has(m.clientId) && !reporting.current.has(m.id),
+      )
       .map((m) => m.id);
     if (ids.length === 0) return;
     for (const messageId of ids) reporting.current.add(messageId);
@@ -71,25 +94,42 @@ export default function ChatScreen() {
   }, []);
 
   const renderItem = useCallback(
-    ({ item }: { item: Item }) =>
-      'message' in item ? (
-        <Bubble
-          message={item.message}
-          now={now}
-          onReport={
-            item.message.mine || !chat
-              ? undefined
-              : () =>
-                  router.push({
-                    pathname: '/report',
-                    params: { username: chat.with.username, messageIds: item.message.id },
-                  })
-          }
-        />
-      ) : (
-        <OutgoingBubble item={item.outgoing} onRetry={() => resend(item.outgoing)} />
-      ),
-    [now, chat, resend],
+    ({ item }: { item: Item }) => {
+      const mine = 'outgoing' in item || item.message.mine;
+      const sentAt = 'outgoing' in item ? item.outgoing.sentAt : item.message.sentAt;
+      const burning = 'message' in item && Date.parse(item.message.expiresAt) <= now;
+      const bubble =
+        'message' in item ? (
+          <Bubble
+            message={item.message}
+            now={now}
+            onReport={
+              item.message.mine || !chat
+                ? undefined
+                : () =>
+                    router.push({
+                      pathname: '/report',
+                      params: { username: chat.with.username, messageIds: item.message.id },
+                    })
+            }
+          />
+        ) : (
+          <OutgoingBubble item={item.outgoing} onRetry={() => resend(item.outgoing)} />
+        );
+      return (
+        <MessageMotion
+          id={item.key}
+          sentAt={sentAt}
+          since={openedAt}
+          mine={mine}
+          burning={burning}
+          gap={GAP}
+        >
+          {bubble}
+        </MessageMotion>
+      );
+    },
+    [now, chat, resend, openedAt],
   );
 
   if (gone || (chats && !chat)) {
@@ -114,6 +154,7 @@ export default function ChatScreen() {
     if (!text.trim()) return;
     send(text.trim());
     setText('');
+    setLaunches((count) => count + 1);
     lastTyping.current = 0;
   };
 
@@ -170,6 +211,7 @@ export default function ChatScreen() {
           <View style={styles.middle}>
             {messages ? (
               <>
+                <Embers height={560} />
                 <Text style={styles.emptyTitle}>All burned away</Text>
                 <Text style={styles.emptyText}>
                   Say something new. It lasts 24 hours after it’s seen.
@@ -187,6 +229,8 @@ export default function ChatScreen() {
             <Button label="Try again" kind="secondary" onPress={() => void load()} />
           </View>
         ) : null}
+
+        {isTyping ? <TypingBubble /> : null}
 
         <View style={styles.composer}>
           <TextInput
@@ -206,16 +250,22 @@ export default function ChatScreen() {
             maxLength={2000}
             style={styles.input}
           />
-          <Pressable
+          <Press
             accessibilityRole="button"
             accessibilityLabel="Send"
             accessibilityState={{ disabled: !text.trim() }}
             disabled={!text.trim()}
             onPress={submit}
-            style={({ pressed }) => [styles.send, (pressed || !text.trim()) && styles.dimmed]}
+            squash={0.8}
+            style={styles.send}
           >
-            <Icon name="send" color={colors.onCopper} />
-          </Pressable>
+            {launches > 0 ? <Burst key={launches} /> : null}
+            <View style={[styles.sendDisc, !text.trim() && styles.dimmed]}>
+              <Launch count={launches}>
+                <Icon name="send" color={colors.onCopper} />
+              </Launch>
+            </View>
+          </Press>
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -234,6 +284,8 @@ const Bubble = memo(function Bubble({
   now: number;
   onReport?: () => void;
 }) {
+  const styles = useStyles();
+  const colors = useColors();
   const { mine, seenAt, deliveredAt, expiresAt } = message;
   const left = seenAt ? `${timeLeft(expiresAt, now)} left` : null;
   const tick = seenAt ? 'Seen' : deliveredAt ? 'Delivered' : 'Sent';
@@ -257,9 +309,10 @@ const Bubble = memo(function Bubble({
         sentAt={message.sentAt}
         mine={mine}
         icon={mine ? (deliveredAt ? 'checks' : 'check') : null}
-        iconColor={seenAt ? '#FFFFFF' : colors.onMineSoft}
+        iconColor={seenAt ? colors.seen : colors.onMineSoft}
         left={left}
         share={seenAt ? shareLeft(expiresAt, now) : null}
+        lastHour={seenAt !== null && Date.parse(expiresAt) - now < 60 * 60 * 1000}
       />
     </Pressable>
   );
@@ -271,9 +324,10 @@ function BubbleContent({
   sentAt,
   mine,
   icon,
-  iconColor = colors.onMineSoft,
+  iconColor,
   left = null,
   share = null,
+  lastHour = false,
 }: {
   text: string;
   sentAt: string;
@@ -283,7 +337,10 @@ function BubbleContent({
   left?: string | null;
   /** The share of the 24 hours left, or null before the message is seen. */
   share?: number | null;
+  lastHour?: boolean;
 }) {
+  const styles = useStyles();
+  const colors = useColors();
   const soft = { color: mine ? colors.onMineSoft : colors.muted };
   return (
     <>
@@ -299,17 +356,16 @@ function BubbleContent({
           <Text numberOfLines={1} style={[styles.time, soft]}>
             {clockTime(sentAt)}
           </Text>
-          {icon ? <Icon name={icon} size={17} color={iconColor} /> : null}
+          {icon ? <Icon name={icon} size={17} color={iconColor ?? colors.onMineSoft} /> : null}
         </View>
       </View>
-      <View style={[styles.fuse, share === null && styles.unlit]}>
-        <View style={[styles.fuseLeft, { width: `${(share ?? 0) * 100}%` }]} />
-      </View>
+      <Fuse share={share} lastHour={lastHour} />
     </>
   );
 }
 
 function OutgoingBubble({ item, onRetry }: { item: Outgoing; onRetry: () => void }) {
+  const styles = useStyles();
   return (
     <View style={styles.outgoing}>
       <Pressable
@@ -331,69 +387,68 @@ function OutgoingBubble({ item, onRetry }: { item: Outgoing; onRetry: () => void
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    minHeight: 64,
-    paddingHorizontal: 6,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.raised,
-  },
-  person: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56 },
-  names: { flex: 1 },
-  name: { fontFamily: fonts.strong, fontSize: 18, color: colors.text },
-  status: { fontFamily: fonts.body, fontSize: 14, color: colors.muted },
-  statusLive: { color: colors.copperText },
-  list: { padding: 14, gap: 10 },
-  middle: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8, padding: 24 },
-  emptyTitle: { fontFamily: fonts.title, fontSize: 24, color: colors.text },
-  emptyText: { fontFamily: fonts.body, fontSize: 16, color: colors.muted, textAlign: 'center' },
-  bubble: {
-    maxWidth: '82%',
-    minWidth: 100,
-    borderRadius: 20,
-    paddingHorizontal: 14,
-    paddingTop: 10,
-    paddingBottom: 9,
-    gap: 4,
-    overflow: 'hidden',
-  },
-  mine: { alignSelf: 'flex-end', backgroundColor: colors.mine, borderBottomRightRadius: 6 },
-  theirs: { alignSelf: 'flex-start', backgroundColor: colors.raised, borderBottomLeftRadius: 6 },
-  text: { fontFamily: fonts.body, fontSize: 17, lineHeight: 24, color: colors.text },
-  meta: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  metaEnd: { flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: 'auto' },
-  time: { fontFamily: fonts.body, fontSize: 13 },
-  fuse: { height: 3, borderRadius: 2, backgroundColor: 'rgba(0,0,0,0.35)', marginTop: 2 },
-  unlit: { opacity: 0 },
-  fuseLeft: { height: 3, borderRadius: 2, backgroundColor: colors.copper },
-  outgoing: { gap: 4 },
-  notSent: { alignSelf: 'flex-end', fontFamily: fonts.strong, fontSize: 14, color: colors.error },
-  failed: { paddingHorizontal: 16, paddingVertical: 8, gap: 10 },
-  composer: { flexDirection: 'row', alignItems: 'flex-end', gap: 10, padding: 12 },
-  input: {
-    flex: 1,
-    minHeight: 52,
-    maxHeight: 140,
-    borderRadius: 26,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    backgroundColor: colors.card,
-    paddingHorizontal: 18,
-    paddingVertical: 13,
-    fontFamily: fonts.body,
-    fontSize: 17,
-    color: colors.text,
-  },
-  send: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: colors.copper,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  dimmed: { opacity: 0.5 },
-});
+const useStyles = themed((colors) =>
+  StyleSheet.create({
+    screen: { flex: 1, backgroundColor: colors.background },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      minHeight: 64,
+      paddingHorizontal: 6,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.raised,
+    },
+    person: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56 },
+    names: { flex: 1 },
+    name: { fontFamily: fonts.strong, fontSize: 18, color: colors.text },
+    status: { fontFamily: fonts.body, fontSize: 14, color: colors.muted },
+    statusLive: { color: colors.copperText },
+    list: { padding: 14, gap: GAP },
+    middle: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8, padding: 24 },
+    emptyTitle: { fontFamily: fonts.title, fontSize: 24, color: colors.text },
+    emptyText: { fontFamily: fonts.body, fontSize: 16, color: colors.muted, textAlign: 'center' },
+    bubble: {
+      minWidth: 100,
+      borderRadius: 20,
+      paddingHorizontal: 14,
+      paddingTop: 10,
+      paddingBottom: 9,
+      gap: 4,
+      overflow: 'hidden',
+    },
+    mine: { alignSelf: 'flex-end', backgroundColor: colors.mine, borderBottomRightRadius: 6 },
+    theirs: { alignSelf: 'flex-start', backgroundColor: colors.raised, borderBottomLeftRadius: 6 },
+    text: { fontFamily: fonts.body, fontSize: 17, lineHeight: 24, color: colors.text },
+    meta: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+    metaEnd: { flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: 'auto' },
+    time: { fontFamily: fonts.body, fontSize: 13 },
+    outgoing: { gap: 4 },
+    notSent: { alignSelf: 'flex-end', fontFamily: fonts.strong, fontSize: 14, color: colors.error },
+    failed: { paddingHorizontal: 16, paddingVertical: 8, gap: 10 },
+    composer: { flexDirection: 'row', alignItems: 'flex-end', gap: 10, padding: 12 },
+    input: {
+      flex: 1,
+      minHeight: 52,
+      maxHeight: 140,
+      borderRadius: 26,
+      borderWidth: 1.5,
+      borderColor: colors.border,
+      backgroundColor: colors.card,
+      paddingHorizontal: 18,
+      paddingVertical: 13,
+      fontFamily: fonts.body,
+      fontSize: 17,
+      color: colors.text,
+    },
+    send: { width: 52, height: 52 },
+    sendDisc: {
+      flex: 1,
+      overflow: 'hidden',
+      borderRadius: 26,
+      backgroundColor: colors.copper,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    dimmed: { opacity: 0.5 },
+  }),
+);

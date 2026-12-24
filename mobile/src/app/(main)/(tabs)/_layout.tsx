@@ -1,21 +1,26 @@
 import { Tabs } from 'expo-router/js-tabs';
+import type { ColorValue } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon, type IconName } from '@/components/icon';
+import { Hop } from '@/components/motion';
 import { useInbox } from '@/lib/inbox';
-import { colors, fonts } from '@/lib/theme';
+import { fonts, useColors } from '@/lib/theme';
 
 function options(title: string, icon: IconName, badge = 0) {
   return {
     title,
     tabBarBadge: badge > 99 ? '99+' : badge || undefined,
-    tabBarIcon: ({ focused }: { focused: boolean }) => (
-      <Icon name={icon} color={focused ? colors.copperText : colors.muted} />
+    tabBarIcon: ({ focused, color }: { focused: boolean; color: ColorValue }) => (
+      <Hop active={focused}>
+        <Icon name={icon} color={String(color)} />
+      </Hop>
     ),
   };
 }
 
 export default function TabsLayout() {
+  const colors = useColors();
   const { chats, requests } = useInbox();
   const insets = useSafeAreaInsets();
   const unread = chats?.reduce((sum, chat) => sum + chat.unread, 0);
@@ -23,6 +28,7 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
+        animation: 'shift',
         sceneStyle: { backgroundColor: colors.background },
         tabBarHideOnKeyboard: true,
         tabBarActiveTintColor: colors.copperText,

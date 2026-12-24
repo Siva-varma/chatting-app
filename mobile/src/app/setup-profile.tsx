@@ -6,7 +6,7 @@ import { Avatar, Body, Button, ErrorText, Field, Screen, Title } from '@/compone
 import { ApiError, createProfile, isUsernameAvailable } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { signOut } from '@/lib/sign-in';
-import { colors } from '@/lib/theme';
+import { useColors } from '@/lib/theme';
 import { cleanUsername, isValidUsername } from '@/lib/username';
 
 const RULES = '3–20 letters, numbers or underscores, starting with a letter.';
@@ -14,6 +14,7 @@ const RULES = '3–20 letters, numbers or underscores, starting with a letter.';
 type Check = { username: string; result: 'available' | 'taken' | 'failed' };
 
 export default function SetupProfile() {
+  const colors = useColors();
   const { setProfile, retry } = useSession();
   const [username, setUsername] = useState('');
   const [displayName, setDisplayName] = useState('');
@@ -47,7 +48,8 @@ export default function SetupProfile() {
   let hint = RULES;
   let hintColor = username && !valid ? colors.error : colors.muted;
   if (valid) {
-    if (result === 'available') [hint, hintColor] = [`@${username} is yours if you want it`, colors.text];
+    if (result === 'available')
+      [hint, hintColor] = [`@${username} is yours if you want it`, colors.text];
     else if (result === 'taken') [hint, hintColor] = [`@${username} is taken`, colors.error];
     else if (result === 'failed') hint = 'Couldn’t check this name. You can still try it.';
     else hint = 'Checking…';

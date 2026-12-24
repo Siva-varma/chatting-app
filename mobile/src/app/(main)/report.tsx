@@ -5,7 +5,7 @@ import { Icon } from '@/components/icon';
 import { Body, Button, Card, ErrorText, Row, Screen, Title } from '@/components/ui';
 import { report, type ReportReason } from '@/lib/api';
 import { useInbox } from '@/lib/inbox';
-import { colors } from '@/lib/theme';
+import { useColors } from '@/lib/theme';
 
 const REASONS: [ReportReason, string][] = [
   ['spam', 'Spam or a scam'],
@@ -15,6 +15,7 @@ const REASONS: [ReportReason, string][] = [
 ];
 
 export default function Report() {
+  const colors = useColors();
   const params = useLocalSearchParams<{ username: string; messageIds?: string }>();
   const messageIds = params.messageIds ? params.messageIds.split(',') : [];
   const { refresh } = useInbox();
@@ -63,9 +64,7 @@ export default function Report() {
             label={label}
             onPress={() => setReason(value)}
             selected={reason === value}
-            trailing={
-              reason === value ? <Icon name="check" color={colors.copperText} /> : <></>
-            }
+            trailing={reason === value ? <Icon name="check" color={colors.copperText} /> : <></>}
           />
         ))}
       </Card>

@@ -1,6 +1,6 @@
 import Svg, { Path } from 'react-native-svg';
 
-import { colors } from '@/lib/theme';
+import { useColors } from '@/lib/theme';
 
 const PATHS = {
   back: 'M15 5l-7 7 7 7',
@@ -27,17 +27,18 @@ export type IconName = keyof typeof PATHS;
 export function Icon({
   name,
   size = 24,
-  color = colors.text,
+  color,
 }: {
   name: IconName;
   size?: number;
   color?: string;
 }) {
+  const colors = useColors();
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path
         d={PATHS[name]}
-        stroke={color}
+        stroke={color ?? colors.text}
         strokeWidth={1.9}
         strokeLinecap="round"
         strokeLinejoin="round"

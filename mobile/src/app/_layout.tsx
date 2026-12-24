@@ -1,6 +1,10 @@
-import { RedHatDisplay_700Bold, RedHatDisplay_800ExtraBold } from '@expo-google-fonts/red-hat-display';
+import {
+  RedHatDisplay_700Bold,
+  RedHatDisplay_800ExtraBold,
+} from '@expo-google-fonts/red-hat-display';
 import { RedHatText_400Regular, RedHatText_600SemiBold } from '@expo-google-fonts/red-hat-text';
 import { useFonts } from 'expo-font';
+import { NavigationBar } from 'expo-navigation-bar';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -10,7 +14,7 @@ import { ActivityIndicator, View } from 'react-native';
 import { Body, Button, Screen, Title } from '@/components/ui';
 import { SessionProvider, useSession } from '@/lib/session';
 import { signOut } from '@/lib/sign-in';
-import { colors } from '@/lib/theme';
+import { ThemeProvider, useColors, useTheme } from '@/lib/theme';
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -30,14 +34,28 @@ export default function RootLayout() {
   // If the fonts fail to load, the app still works with the system font.
   if (!ready) return null;
   return (
-    <SessionProvider>
-      <StatusBar style="light" />
-      <Navigator />
-    </SessionProvider>
+    <ThemeProvider>
+      <SessionProvider>
+        <SystemBars />
+        <Navigator />
+      </SessionProvider>
+    </ThemeProvider>
+  );
+}
+
+/** The phone's own icons at the top and bottom: light on dark, and dark on light. */
+function SystemBars() {
+  const style = useTheme().scheme === 'dark' ? 'light' : 'dark';
+  return (
+    <>
+      <StatusBar style={style} />
+      <NavigationBar style={style} />
+    </>
   );
 }
 
 function Navigator() {
+  const colors = useColors();
   const { state, retry } = useSession();
 
   if (state.status === 'loading') {
@@ -64,7 +82,11 @@ function Navigator() {
   }
   // Without this, the router falls back to the first allowed screen by file name, not by order here.
   const home =
-    state.status === 'ready' ? '/' : state.status === 'needsProfile' ? '/setup-profile' : '/welcome';
+    state.status === 'ready'
+      ? '/'
+      : state.status === 'needsProfile'
+        ? '/setup-profile'
+        : '/welcome';
   return (
     <Stack
       screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}

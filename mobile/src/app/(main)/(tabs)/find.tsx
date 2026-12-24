@@ -5,7 +5,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Avatar, Body, Button, ErrorText, Field, TabScreen } from '@/components/ui';
 import { ApiError, type Chat, findUser, type FoundUser, getChats, sendRequest } from '@/lib/api';
 import { useInbox } from '@/lib/inbox';
-import { colors, fonts } from '@/lib/theme';
+import { fonts, themed } from '@/lib/theme';
 import { cleanUsername, isValidUsername } from '@/lib/username';
 
 function errorMessage(error: unknown): string {
@@ -16,6 +16,7 @@ function errorMessage(error: unknown): string {
 }
 
 export default function Find() {
+  const styles = useStyles();
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<FoundUser | null>(null);
   const [text, setText] = useState('');
@@ -165,17 +166,19 @@ export default function Find() {
   );
 }
 
-const styles = StyleSheet.create({
-  card: {
-    backgroundColor: colors.card,
-    borderRadius: 28,
-    padding: 20,
-    paddingTop: 28,
-    alignItems: 'center',
-    gap: 8,
-  },
-  name: { fontFamily: fonts.title, fontSize: 24, color: colors.text, textAlign: 'center' },
-  action: { alignSelf: 'stretch', gap: 14, paddingTop: 10 },
-  message: { minHeight: 88, paddingVertical: 14, fontSize: 16, textAlignVertical: 'top' },
-  note: { fontFamily: fonts.strong, fontSize: 16, color: colors.text, textAlign: 'center' },
-});
+const useStyles = themed((colors) =>
+  StyleSheet.create({
+    card: {
+      backgroundColor: colors.card,
+      borderRadius: 28,
+      padding: 20,
+      paddingTop: 28,
+      alignItems: 'center',
+      gap: 8,
+    },
+    name: { fontFamily: fonts.title, fontSize: 24, color: colors.text, textAlign: 'center' },
+    action: { alignSelf: 'stretch', gap: 14, paddingTop: 10 },
+    message: { minHeight: 88, paddingVertical: 14, fontSize: 16, textAlignVertical: 'top' },
+    note: { fontFamily: fonts.strong, fontSize: 16, color: colors.text, textAlign: 'center' },
+  }),
+);

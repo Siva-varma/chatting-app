@@ -4,11 +4,13 @@ import { Image, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { GoogleLogo, Icon } from '@/components/icon';
+import { Embers, Float, RiseIn } from '@/components/motion';
 import { Body, Button, ErrorText, Title } from '@/components/ui';
 import { signInErrorMessage, signInWithGoogle } from '@/lib/sign-in';
-import { colors } from '@/lib/theme';
+import { themed } from '@/lib/theme';
 
 export default function Welcome() {
+  const styles = useStyles();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -27,13 +29,16 @@ export default function Welcome() {
   return (
     <SafeAreaView style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content}>
-        <Image
-          source={require('../../assets/welcome.png')}
-          accessible={false}
-          resizeMode="contain"
-          style={styles.picture}
-        />
-        <View style={styles.words}>
+        <Embers count={24} height={760} />
+        <Float>
+          <Image
+            source={require('../../assets/welcome.png')}
+            accessible={false}
+            resizeMode="contain"
+            style={styles.picture}
+          />
+        </Float>
+        <RiseIn style={styles.words}>
           <Title large>{'Say it.\nThen it’s gone.'}</Title>
           <Body>Every message burns away 24 hours after it’s seen.</Body>
           <ErrorText>{error}</ErrorText>
@@ -54,23 +59,25 @@ export default function Welcome() {
             onPress={() => router.push('/phone')}
             disabled={busy}
           />
-        </View>
+        </RiseIn>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
-  content: { flexGrow: 1, justifyContent: 'space-between' },
-  picture: { width: '100%', height: undefined, aspectRatio: 390 / 400, maxHeight: 400 },
-  words: { padding: 24, gap: 14 },
-  google: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});
+const useStyles = themed((colors) =>
+  StyleSheet.create({
+    screen: { flex: 1, backgroundColor: colors.background },
+    content: { flexGrow: 1, justifyContent: 'space-between' },
+    picture: { width: '100%', height: undefined, aspectRatio: 390 / 400, maxHeight: 400 },
+    words: { padding: 24, gap: 14 },
+    google: {
+      width: 30,
+      height: 30,
+      borderRadius: 15,
+      backgroundColor: '#FFFFFF',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+  }),
+);

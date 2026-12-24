@@ -3,10 +3,11 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { InboxStatus, useInboxRefresh } from '@/components/inbox-status';
+import { RiseIn } from '@/components/motion';
 import { Avatar, Body, Button, ErrorText, IconButton, TabScreen } from '@/components/ui';
 import { answerRequest, ApiError, type ChatRequest } from '@/lib/api';
 import { useInbox } from '@/lib/inbox';
-import { colors, fonts } from '@/lib/theme';
+import { fonts, themed } from '@/lib/theme';
 
 export default function Requests() {
   const { requests, failed } = useInbox();
@@ -18,8 +19,10 @@ export default function Requests() {
       refreshControl={refreshControl}
     >
       <InboxStatus />
-      {requests?.map((request) => (
-        <RequestCard key={request.id} request={request} />
+      {requests?.map((request, i) => (
+        <RiseIn key={request.id} order={i}>
+          <RequestCard request={request} />
+        </RiseIn>
       ))}
       {requests?.length === 0 && !failed ? <Body>No requests right now.</Body> : null}
     </TabScreen>
@@ -27,6 +30,7 @@ export default function Requests() {
 }
 
 function RequestCard({ request }: { request: ChatRequest }) {
+  const styles = useStyles();
   const { refresh } = useInbox();
   const [busy, setBusy] = useState<'accept' | 'decline' | null>(null);
   const [error, setError] = useState('');
@@ -96,13 +100,15 @@ function RequestCard({ request }: { request: ChatRequest }) {
   );
 }
 
-const styles = StyleSheet.create({
-  card: { backgroundColor: colors.card, borderRadius: 24, padding: 18, gap: 14 },
-  person: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  names: { flex: 1, gap: 2 },
-  name: { fontFamily: fonts.strong, fontSize: 17, color: colors.text },
-  username: { fontFamily: fonts.body, fontSize: 14, color: colors.muted },
-  message: { fontFamily: fonts.body, fontSize: 16, lineHeight: 23, color: colors.text },
-  actions: { flexDirection: 'row', gap: 10 },
-  action: { flex: 1 },
-});
+const useStyles = themed((colors) =>
+  StyleSheet.create({
+    card: { backgroundColor: colors.card, borderRadius: 24, padding: 18, gap: 14 },
+    person: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+    names: { flex: 1, gap: 2 },
+    name: { fontFamily: fonts.strong, fontSize: 17, color: colors.text },
+    username: { fontFamily: fonts.body, fontSize: 14, color: colors.muted },
+    message: { fontFamily: fonts.body, fontSize: 16, lineHeight: 23, color: colors.text },
+    actions: { flexDirection: 'row', gap: 10 },
+    action: { flex: 1 },
+  }),
+);
