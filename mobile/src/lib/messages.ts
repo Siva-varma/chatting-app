@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { ApiError, getMessages, markSeen, type Message, MESSAGES_PER_PAGE, sendMessage } from './api';
+import { ApiError, getMessages, markSeen, type Message, MESSAGES_PER_PAGE, sendMessage, serverNow } from './api';
 import { onLive } from './live';
 
 /** A message still on its way, kept only in memory. */
-export type Outgoing = { clientId: string; text: string; failed: boolean };
+export type Outgoing = { clientId: string; text: string; sentAt: string; failed: boolean };
 
 function merge(before: Message[], changes: Message[]): Message[] {
   const byId = new Map(before.map((message) => [message.id, message]));
@@ -105,7 +105,8 @@ export function useMessages(chatId: string) {
 
   const send = useCallback(
     (text: string) => {
-      const item = { clientId: newId(), text, failed: false };
+      const sentAt = new Date(serverNow()).toISOString();
+      const item = { clientId: newId(), text, sentAt, failed: false };
       setOutgoing((before) => [item, ...before]);
       deliver(item);
     },

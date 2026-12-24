@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Icon } from '@/components/icon';
+import { Icon, type IconName } from '@/components/icon';
 import { Avatar, Body, Button, ErrorText, IconButton, Screen, Title } from '@/components/ui';
 import type { Message } from '@/lib/api';
 import { useInbox } from '@/lib/inbox';
@@ -235,7 +235,6 @@ const Bubble = memo(function Bubble({
   onReport?: () => void;
 }) {
   const { mine, seenAt, deliveredAt, expiresAt } = message;
-  const soft = mine ? colors.onMineSoft : colors.muted;
   const left = seenAt ? `${timeLeft(expiresAt, now)} left` : null;
   const tick = seenAt ? 'Seen' : deliveredAt ? 'Delivered' : 'Sent';
   const label = [
@@ -253,28 +252,62 @@ const Bubble = memo(function Bubble({
       onLongPress={onReport}
       style={[styles.bubble, mine ? styles.mine : styles.theirs]}
     >
-      <Text style={styles.text}>{message.text}</Text>
-      <View style={styles.meta}>
-        {left ? <Text style={[styles.time, { color: soft }]}>{left}</Text> : null}
-        <View style={styles.metaEnd}>
-          <Text style={[styles.time, { color: soft }]}>{clockTime(message.sentAt)}</Text>
-          {mine ? (
-            <Icon
-              name={deliveredAt ? 'checks' : 'check'}
-              size={17}
-              color={seenAt ? '#FFFFFF' : soft}
-            />
-          ) : null}
-        </View>
-      </View>
-      {seenAt ? (
-        <View style={styles.fuse}>
-          <View style={[styles.fuseLeft, { width: `${shareLeft(expiresAt, now) * 100}%` }]} />
-        </View>
-      ) : null}
+      <BubbleContent
+        text={message.text}
+        sentAt={message.sentAt}
+        mine={mine}
+        icon={mine ? (deliveredAt ? 'checks' : 'check') : null}
+        iconColor={seenAt ? '#FFFFFF' : colors.onMineSoft}
+        left={left}
+        share={seenAt ? shareLeft(expiresAt, now) : null}
+      />
     </Pressable>
   );
 });
+
+/** The same shape while sending, sent and seen, so a bubble never jumps when its state changes. */
+function BubbleContent({
+  text,
+  sentAt,
+  mine,
+  icon,
+  iconColor = colors.onMineSoft,
+  left = null,
+  share = null,
+}: {
+  text: string;
+  sentAt: string;
+  mine: boolean;
+  icon: IconName | null;
+  iconColor?: string;
+  left?: string | null;
+  /** The share of the 24 hours left, or null before the message is seen. */
+  share?: number | null;
+}) {
+  const soft = { color: mine ? colors.onMineSoft : colors.muted };
+  return (
+    <>
+      <Text style={styles.text}>{text}</Text>
+      <View style={styles.meta}>
+        {left ? (
+          <Text numberOfLines={1} style={[styles.time, soft]}>
+            {left}
+          </Text>
+        ) : null}
+        {/* No `flex` here: Android would then ignore this width and squeeze the time in short bubbles. */}
+        <View style={styles.metaEnd}>
+          <Text numberOfLines={1} style={[styles.time, soft]}>
+            {clockTime(sentAt)}
+          </Text>
+          {icon ? <Icon name={icon} size={17} color={iconColor} /> : null}
+        </View>
+      </View>
+      <View style={[styles.fuse, share === null && styles.unlit]}>
+        <View style={[styles.fuseLeft, { width: `${(share ?? 0) * 100}%` }]} />
+      </View>
+    </>
+  );
+}
 
 function OutgoingBubble({ item, onRetry }: { item: Outgoing; onRetry: () => void }) {
   return (
@@ -286,10 +319,12 @@ function OutgoingBubble({ item, onRetry }: { item: Outgoing; onRetry: () => void
         onPress={onRetry}
         style={[styles.bubble, styles.mine]}
       >
-        <Text style={styles.text}>{item.text}</Text>
-        <View style={[styles.meta, styles.metaEnd]}>
-          <Icon name={item.failed ? 'warning' : 'clock'} size={16} color={colors.onMineSoft} />
-        </View>
+        <BubbleContent
+          text={item.text}
+          sentAt={item.sentAt}
+          mine
+          icon={item.failed ? 'warning' : 'clock'}
+        />
       </Pressable>
       {item.failed ? <Text style={styles.notSent}>Not sent. Tap to try again.</Text> : null}
     </View>
@@ -317,7 +352,7 @@ const styles = StyleSheet.create({
   emptyText: { fontFamily: fonts.body, fontSize: 16, color: colors.muted, textAlign: 'center' },
   bubble: {
     maxWidth: '82%',
-    minWidth: 110,
+    minWidth: 100,
     borderRadius: 20,
     paddingHorizontal: 14,
     paddingTop: 10,
@@ -329,15 +364,10 @@ const styles = StyleSheet.create({
   theirs: { alignSelf: 'flex-start', backgroundColor: colors.raised, borderBottomLeftRadius: 6 },
   text: { fontFamily: fonts.body, fontSize: 17, lineHeight: 24, color: colors.text },
   meta: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  metaEnd: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    gap: 4,
-  },
+  metaEnd: { flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: 'auto' },
   time: { fontFamily: fonts.body, fontSize: 13 },
   fuse: { height: 3, borderRadius: 2, backgroundColor: 'rgba(0,0,0,0.35)', marginTop: 2 },
+  unlit: { opacity: 0 },
   fuseLeft: { height: 3, borderRadius: 2, backgroundColor: colors.copper },
   outgoing: { gap: 4 },
   notSent: { alignSelf: 'flex-end', fontFamily: fonts.strong, fontSize: 14, color: colors.error },

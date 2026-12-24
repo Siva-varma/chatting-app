@@ -13,6 +13,7 @@
     ],
     "android": {
       "package": "com.ashlet.app",
+      "versionCode": 2,
       "googleServicesFile": "./google-services.json",
       "allowBackup": false,
       "adaptiveIcon": {
