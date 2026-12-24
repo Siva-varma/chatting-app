@@ -30,6 +30,9 @@ const dark = {
   /** Copper for text and icons on the background. */
   copperText: '#F0A582',
   onCopper: '#1C0D06',
+  /** Loose bubbles of the logo. */
+  pale: '#F0A582',
+  deep: '#7A3E25',
   avatar: '#3D2115',
   /** The bubbles of your own messages. */
   mine: '#7A3E25',
@@ -57,6 +60,8 @@ const light: Colors = {
   copper: '#B4532A',
   copperText: '#A0461F',
   onCopper: '#FFFFFF',
+  pale: '#D98A64',
+  deep: '#7A3E25',
   avatar: '#F5D9CB',
   mine: '#F7CDB8',
   onMineSoft: '#7A3E25',

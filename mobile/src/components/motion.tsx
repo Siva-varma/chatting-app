@@ -120,22 +120,6 @@ export function Hop({ active, children }: PropsWithChildren<{ active: boolean }>
   return <Animated.View style={animated}>{children}</Animated.View>;
 }
 
-/** Drifts slowly up and down for as long as its screen is open. */
-export function Float({ children }: PropsWithChildren) {
-  const focused = useIsFocused();
-  const drift = useSharedValue(0);
-  useEffect(() => {
-    const easing = Easing.inOut(Easing.sin);
-    drift.set(
-      focused ? withRepeat(withTiming(1, { duration: 2600, easing }), -1, true) : withTiming(0),
-    );
-  }, [focused, drift]);
-  const animated = useAnimatedStyle(() => ({
-    transform: [{ translateY: drift.get() * -14 }, { rotate: `${drift.get() * 1.6 - 0.8}deg` }],
-  }));
-  return <Animated.View style={animated}>{children}</Animated.View>;
-}
-
 /** Three rings that spread out, for someone who is online. It stops, to spare the battery. */
 export function Pulse({ size }: { size: number }) {
   const colors = useColors();

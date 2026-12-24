@@ -1,10 +1,11 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Image, ScrollView, StyleSheet, View } from 'react-native';
+import { type LayoutRectangle, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { BlowingMessage } from '@/components/blowing-message';
 import { GoogleLogo, Icon } from '@/components/icon';
-import { Embers, Float, RiseIn } from '@/components/motion';
+import { RiseIn } from '@/components/motion';
 import { Body, Button, ErrorText, Title } from '@/components/ui';
 import { signInErrorMessage, signInWithGoogle } from '@/lib/sign-in';
 import { themed } from '@/lib/theme';
@@ -13,6 +14,7 @@ export default function Welcome() {
   const styles = useStyles();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [art, setArt] = useState<LayoutRectangle | null>(null);
 
   async function onGoogle() {
     setBusy(true);
@@ -29,15 +31,8 @@ export default function Welcome() {
   return (
     <SafeAreaView style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content}>
-        <Embers count={24} height={760} />
-        <Float>
-          <Image
-            source={require('../../assets/welcome.png')}
-            accessible={false}
-            resizeMode="contain"
-            style={styles.picture}
-          />
-        </Float>
+        <View onLayout={(event) => setArt(event.nativeEvent.layout)} style={styles.art} />
+        {art ? <BlowingMessage width={art.width} artHeight={art.height} /> : null}
         <RiseIn style={styles.words}>
           <Title large>{'Say it.\nThen it’s gone.'}</Title>
           <Body>Every message burns away 24 hours after it’s seen.</Body>
@@ -68,8 +63,8 @@ export default function Welcome() {
 const useStyles = themed((colors) =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },
-    content: { flexGrow: 1, justifyContent: 'space-between' },
-    picture: { width: '100%', height: undefined, aspectRatio: 390 / 400, maxHeight: 400 },
+    content: { flexGrow: 1 },
+    art: { flex: 1, minHeight: 280 },
     words: { padding: 24, gap: 14 },
     google: {
       width: 30,
