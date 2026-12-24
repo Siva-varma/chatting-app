@@ -42,3 +42,6 @@ yarn-error.*
 
 # Firebase service account keys
 *adminsdk*.json
+
+# Firebase app config: each developer downloads their own
+/google-services.json
