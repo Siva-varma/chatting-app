@@ -1,10 +1,10 @@
-import { router } from 'expo-router';
+// import { router } from 'expo-router';
 import { useState } from 'react';
 import { type LayoutRectangle, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BlowingMessage } from '@/components/blowing-message';
-import { GoogleLogo, Icon } from '@/components/icon';
+import { GoogleLogo /* , Icon */ } from '@/components/icon';
 import { RiseIn } from '@/components/motion';
 import { Body, Button, ErrorText, Title } from '@/components/ui';
 import { signInErrorMessage, signInWithGoogle } from '@/lib/sign-in';
@@ -47,13 +47,14 @@ export default function Welcome() {
             onPress={() => void onGoogle()}
             busy={busy}
           />
+          {/* Phone sign-in is hidden for now. To bring it back, uncomment this and the imports above.
           <Button
             label="Continue with phone number"
             kind="secondary"
             icon={<Icon name="phone" size={22} />}
             onPress={() => router.push('/phone')}
             disabled={busy}
-          />
+          /> */}
         </RiseIn>
       </ScrollView>
     </SafeAreaView>
