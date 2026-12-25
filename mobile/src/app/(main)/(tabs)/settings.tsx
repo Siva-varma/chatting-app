@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Switch, Text, View } from 'react-native';
 
+import { AccentPicker } from '@/components/accent-picker';
 import { ThemePicker } from '@/components/theme-picker';
 import { Avatar, Button, Card, ErrorText, Row, TabScreen } from '@/components/ui';
 import { useLock } from '@/lib/lock';
@@ -48,7 +49,7 @@ export default function Settings() {
               accessibilityLabel="App lock"
               value={enabled}
               onValueChange={(next) => void changeLock(next)}
-              trackColor={{ true: colors.copper, false: colors.border }}
+              trackColor={{ true: colors.accent, false: colors.border }}
               thumbColor="#FFFFFF"
             />
           }
@@ -57,6 +58,7 @@ export default function Settings() {
       </Card>
       <ErrorText>{error}</ErrorText>
       <ThemePicker />
+      <AccentPicker />
       <Button
         label="Log out"
         kind="secondary"

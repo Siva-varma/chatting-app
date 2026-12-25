@@ -62,7 +62,7 @@ export default function Blocked() {
       ))}
       {people?.length === 0 ? <Body>You haven’t blocked anyone.</Body> : null}
       {!people && !error ? (
-        <ActivityIndicator accessibilityLabel="Loading" color={colors.copper} />
+        <ActivityIndicator accessibilityLabel="Loading" color={colors.accent} />
       ) : null}
       {!people && error ? (
         <Button label="Try again" kind="secondary" onPress={() => void load()} />

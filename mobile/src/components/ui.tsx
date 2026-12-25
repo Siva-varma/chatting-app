@@ -141,7 +141,7 @@ export function Button({
   const styles = useStyles();
   const colors = useColors();
   const textColor =
-    kind === 'secondary' ? colors.text : kind === 'danger' ? colors.onError : colors.onCopper;
+    kind === 'secondary' ? colors.text : kind === 'danger' ? colors.onError : colors.onAccent;
   const inactive = disabled || busy;
   return (
     <Press
@@ -184,7 +184,7 @@ export function Field({
         <TextInput
           accessibilityLabel={label}
           placeholderTextColor={colors.muted}
-          selectionColor={colors.copper}
+          selectionColor={colors.accent}
           onFocus={(event) => {
             setFocused(true);
             onFocus?.(event);
@@ -252,7 +252,7 @@ export function Avatar({
             cx={size / 2}
             cy={size / 2}
             r={(size - 3) / 2}
-            stroke={colors.copper}
+            stroke={colors.accent}
             strokeWidth={3}
             strokeLinecap="round"
             fill="none"
@@ -348,7 +348,7 @@ const useStyles = themed((colors) =>
       gap: 12,
       paddingHorizontal: 16,
     },
-    primary: { backgroundColor: colors.copper },
+    primary: { backgroundColor: colors.accent },
     secondary: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
     dimmed: { opacity: 0.55 },
     buttonText: { fontFamily: fonts.strong, fontSize: 17 },
@@ -366,7 +366,7 @@ const useStyles = themed((colors) =>
       fontSize: 18,
       color: colors.text,
     },
-    focused: { borderColor: colors.copper },
+    focused: { borderColor: colors.accent },
     trailing: { position: 'absolute', right: 16, top: 16 },
     avatarBox: { alignItems: 'center', justifyContent: 'center' },
     ring: { position: 'absolute' },

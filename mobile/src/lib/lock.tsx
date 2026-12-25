@@ -121,7 +121,7 @@ export function LockProvider({ children }: PropsWithChildren) {
           <Screen footer={<Button label="Unlock" onPress={() => void unlock()} />}>
             <View style={styles.middle}>
               <Pop>
-                <Icon name="lock" size={56} color={colors.copperText} />
+                <Icon name="lock" size={56} color={colors.accentText} />
               </Pop>
               <Title>Ashlet is locked</Title>
               <Body>Use your fingerprint, face or phone PIN.</Body>

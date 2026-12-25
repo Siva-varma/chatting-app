@@ -31,7 +31,7 @@ export default function TabsLayout() {
         animation: 'shift',
         sceneStyle: { backgroundColor: colors.background },
         tabBarHideOnKeyboard: true,
-        tabBarActiveTintColor: colors.copperText,
+        tabBarActiveTintColor: colors.accentText,
         tabBarInactiveTintColor: colors.muted,
         tabBarItemStyle: { paddingVertical: 6 },
         tabBarStyle: {
@@ -40,7 +40,7 @@ export default function TabsLayout() {
           height: 70 + insets.bottom,
         },
         tabBarLabelStyle: { fontFamily: fonts.strong, fontSize: 13, lineHeight: 18 },
-        tabBarBadgeStyle: { backgroundColor: colors.copper, color: colors.onCopper },
+        tabBarBadgeStyle: { backgroundColor: colors.accent, color: colors.onAccent },
       }}
     >
       <Tabs.Screen name="index" options={options('Chats', 'chat', unread)} />

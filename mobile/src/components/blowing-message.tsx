@@ -47,7 +47,7 @@ type Bubble = {
   y: number;
   /** When it leaves, from 0 for the first to 1 for the last. */
   turn: number;
-  /** 0 is copper, 1 a paler copper, 2 a deeper one. Only seen once it has let go. */
+  /** 0 is the accent, 1 a paler shade, 2 a deeper one. Only seen once it has let go. */
   tint: number;
   a: number;
   b: number;
@@ -99,7 +99,7 @@ function clamp(value: number): number {
 
 function drawMessage(canvas: SkCanvas, paints: SkPaint[], time: number) {
   'worklet';
-  const copper = paints[0]!;
+  const main = paints[0]!;
   for (const bubble of BUBBLES) {
     const { x, y, a, b } = bubble;
     const arrived = clamp((time - bubble.wait) / 0.75);
@@ -107,19 +107,19 @@ function drawMessage(canvas: SkCanvas, paints: SkPaint[], time: number) {
       // A little too far, then back into place.
       const back = arrived - 1;
       const away = -2.4 * back ** 3 - 1.4 * back ** 2;
-      copper.setAlphaf(clamp(arrived * 3));
+      main.setAlphaf(clamp(arrived * 3));
       canvas.drawCircle(
         x + (a - 0.5) * 330 * away,
         y + (120 + b * 190) * away,
         RADIUS * (1 + back ** 3),
-        copper,
+        main,
       );
       continue;
     }
     const gone = clamp((time - BLOW_AT - bubble.turn * 2.3) / 1.25);
     if (gone === 1) continue;
     const rise = gone * gone * (1.6 - 0.6 * gone);
-    const paint = gone > 0.12 ? paints[bubble.tint]! : copper;
+    const paint = gone > 0.12 ? paints[bubble.tint]! : main;
     paint.setAlphaf(1 - gone ** 4);
     canvas.drawCircle(
       x + (50 + a * 120) * rise + Math.sin(gone * 5 + a * 6) * 10 * gone,
@@ -152,7 +152,7 @@ export function BlowingMessage({ width, artHeight }: { width: number; artHeight:
 
   const paints = useMemo(
     () =>
-      [colors.copper, colors.pale, colors.deep].map((color) => {
+      [colors.accent, colors.pale, colors.deep].map((color) => {
         const paint = Skia.Paint();
         paint.setAntiAlias(true);
         paint.setStyle(PaintStyle.Fill);

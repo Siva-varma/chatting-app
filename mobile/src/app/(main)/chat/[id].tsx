@@ -218,7 +218,7 @@ export default function ChatScreen() {
                 </Text>
               </>
             ) : failed ? null : (
-              <ActivityIndicator accessibilityLabel="Loading" color={colors.copper} />
+              <ActivityIndicator accessibilityLabel="Loading" color={colors.accent} />
             )}
           </View>
         )}
@@ -245,7 +245,7 @@ export default function ChatScreen() {
             }}
             placeholder="Message"
             placeholderTextColor={colors.muted}
-            selectionColor={colors.copper}
+            selectionColor={colors.accent}
             multiline
             maxLength={2000}
             style={styles.input}
@@ -262,7 +262,7 @@ export default function ChatScreen() {
             {launches > 0 ? <Burst key={launches} /> : null}
             <View style={[styles.sendDisc, !text.trim() && styles.dimmed]}>
               <Launch count={launches}>
-                <Icon name="send" color={colors.onCopper} />
+                <Icon name="send" color={colors.onAccent} />
               </Launch>
             </View>
           </Press>
@@ -402,7 +402,7 @@ const useStyles = themed((colors) =>
     names: { flex: 1 },
     name: { fontFamily: fonts.strong, fontSize: 18, color: colors.text },
     status: { fontFamily: fonts.body, fontSize: 14, color: colors.muted },
-    statusLive: { color: colors.copperText },
+    statusLive: { color: colors.accentText },
     list: { padding: 14, gap: GAP },
     middle: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8, padding: 24 },
     emptyTitle: { fontFamily: fonts.title, fontSize: 24, color: colors.text },
@@ -445,7 +445,7 @@ const useStyles = themed((colors) =>
       flex: 1,
       overflow: 'hidden',
       borderRadius: 26,
-      backgroundColor: colors.copper,
+      backgroundColor: colors.accent,
       alignItems: 'center',
       justifyContent: 'center',
     },

@@ -164,7 +164,7 @@ const useStyles = themed((colors) =>
       alignItems: 'center',
       justifyContent: 'center',
     },
-    current: { borderColor: colors.copper },
+    current: { borderColor: colors.accent },
     digitText: { fontFamily: fonts.titleBold, fontSize: 28, color: colors.text },
     hiddenInput: { ...StyleSheet.absoluteFill, opacity: 0.02, color: 'transparent' },
   }),

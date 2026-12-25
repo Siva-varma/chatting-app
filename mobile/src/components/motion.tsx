@@ -137,7 +137,7 @@ export function Pulse({ size }: { size: number }) {
     <Animated.View
       style={[
         StyleSheet.absoluteFill,
-        { borderRadius: size / 2, backgroundColor: colors.copperText },
+        { borderRadius: size / 2, backgroundColor: colors.accentText },
         animated,
       ]}
     />
@@ -187,7 +187,7 @@ export function Embers({ count = 16, height = 420 }: { count?: number; height?: 
 
 function useEmberColor(hue: number): string {
   const colors = useColors();
-  return [colors.copper, colors.copperText, colors.mine][hue] ?? colors.copper;
+  return [colors.accent, colors.accentText, colors.mine][hue] ?? colors.accent;
 }
 
 function RisingEmber({ ember, height }: { ember: Ember; height: number }) {
@@ -518,7 +518,7 @@ const useStyles = themed((colors) =>
   StyleSheet.create({
     fuse: { height: 3, borderRadius: 2, backgroundColor: colors.fuse, marginTop: 2 },
     unlit: { opacity: 0 },
-    fuseLeft: { height: 3, borderRadius: 2, backgroundColor: colors.copper },
+    fuseLeft: { height: 3, borderRadius: 2, backgroundColor: colors.accentText },
     spark: {
       position: 'absolute',
       right: -2,
@@ -526,7 +526,7 @@ const useStyles = themed((colors) =>
       width: 7,
       height: 7,
       borderRadius: 4,
-      backgroundColor: colors.copperText,
+      backgroundColor: colors.accentText,
     },
     typing: {
       alignSelf: 'flex-start',
@@ -541,6 +541,6 @@ const useStyles = themed((colors) =>
       backgroundColor: colors.raised,
       transformOrigin: 'left bottom',
     },
-    typingDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: colors.copper },
+    typingDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: colors.accent },
   }),
 );

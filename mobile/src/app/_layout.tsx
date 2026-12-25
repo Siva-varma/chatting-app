@@ -61,7 +61,7 @@ function Navigator() {
   if (state.status === 'loading') {
     return (
       <View style={{ flex: 1, justifyContent: 'center', backgroundColor: colors.background }}>
-        <ActivityIndicator accessibilityLabel="Loading" size="large" color={colors.copper} />
+        <ActivityIndicator accessibilityLabel="Loading" size="large" color={colors.accent} />
       </View>
     );
   }

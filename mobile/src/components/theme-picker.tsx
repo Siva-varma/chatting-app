@@ -67,7 +67,7 @@ const useStyles = themed((colors) =>
       top: 0,
       bottom: 0,
       borderRadius: 14,
-      backgroundColor: colors.copper,
+      backgroundColor: colors.accent,
     },
     choice: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', padding: 4 },
     choiceText: {
@@ -76,6 +76,6 @@ const useStyles = themed((colors) =>
       textAlign: 'center',
       color: colors.muted,
     },
-    pickedText: { color: colors.onCopper },
+    pickedText: { color: colors.onAccent },
   }),
 );

@@ -64,7 +64,7 @@ export default function Report() {
             label={label}
             onPress={() => setReason(value)}
             selected={reason === value}
-            trailing={reason === value ? <Icon name="check" color={colors.copperText} /> : <></>}
+            trailing={reason === value ? <Icon name="check" color={colors.accentText} /> : <></>}
           />
         ))}
       </Card>

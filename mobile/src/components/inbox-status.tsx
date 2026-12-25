@@ -27,8 +27,8 @@ export function useInboxRefresh() {
         await refresh();
         setPulling(false);
       }}
-      tintColor={colors.copper}
-      colors={[colors.copper]}
+      tintColor={colors.accent}
+      colors={[colors.accent]}
       progressBackgroundColor={colors.raised}
     />
   );
@@ -46,6 +46,6 @@ export function InboxStatus() {
       </>
     );
   }
-  if (!chats) return <ActivityIndicator accessibilityLabel="Loading" color={colors.copper} />;
+  if (!chats) return <ActivityIndicator accessibilityLabel="Loading" color={colors.accent} />;
   return null;
 }
