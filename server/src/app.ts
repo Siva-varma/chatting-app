@@ -7,6 +7,7 @@ import { requireAuth, uidOf, type VerifyToken } from './auth.js';
 import type { ConversationDoc } from './conversations.js';
 import type { IpLimiter } from './limits.js';
 import { logError } from './log.js';
+import { publicPages } from './pages.js';
 import { isJpeg } from './photos.js';
 import { type Realtime, toMessage } from './realtime.js';
 import { REPORT_REASONS } from './safety.js';
@@ -143,6 +144,7 @@ export function createApp({
       .send(photo);
   });
 
+  app.use(publicPages());
   app.use(requireAuth(verifyToken));
 
   const limitPerAccount = (windowMs: number, limit: number) =>
