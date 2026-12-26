@@ -73,6 +73,8 @@ function withBurned(burned: State['burned'], messages: Message[]): State['burned
 }
 
 function changed(state: State, changes: Message[]): State {
+  // The same object, so that nothing is drawn or checked again for no reason.
+  if (changes.length === 0 && state.messages) return state;
   const before = state.messages ?? [];
   return {
     ...state,
@@ -196,8 +198,12 @@ export function useMessages(chatId: string) {
     async (ids: string[]) => {
       const now = await markSeen(chatId, ids);
       setState((before) => changed(before, now));
+      // The server leaves out messages that are gone. Unless they go here too, they would be
+      // reported as seen again and again.
+      const gone = ids.filter((id) => !now.some((message) => message.id === id));
+      if (gone.length > 0) remove(gone);
     },
-    [chatId],
+    [chatId, remove],
   );
 
   /** What each message should get next, while an earlier choice for it is still being sent. */
