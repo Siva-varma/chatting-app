@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { ApiError, getMessages, markSeen, type Message, MESSAGES_PER_PAGE, sendMessage, serverNow } from './api';
+import { ApiError, getMessages, markSeen, type Message, MESSAGES_PER_PAGE, serverNow } from './api';
 import { onLive } from './live';
-
-/** A message still on its way, kept only in memory. */
-export type Outgoing = { clientId: string; text: string; sentAt: string; failed: boolean };
+import { onSent, useOutgoing } from './outbox';
 
 function merge(before: Message[], changes: Message[]): Message[] {
   const byId = new Map(before.map((message) => [message.id, message]));
@@ -15,29 +13,33 @@ function merge(before: Message[], changes: Message[]): Message[] {
     if (known?.deliveredAt && !message.deliveredAt) continue;
     byId.set(message.id, message);
   }
+  // Burned messages don't stay in memory. The minute leaves time to show them burning.
+  const burned = serverNow() - 60_000;
   // IDs start with the time they were made, so this is newest first.
-  return [...byId.values()].sort((a, b) => (a.id < b.id ? 1 : -1));
+  return [...byId.values()]
+    .filter((message) => Date.parse(message.expiresAt) > burned)
+    .sort((a, b) => (a.id < b.id ? 1 : -1));
 }
-
-const newId = () =>
-  Array.from({ length: 4 }, () => Math.random().toString(36).slice(2, 10)).join('');
 
 export function useMessages(chatId: string) {
   const [messages, setMessages] = useState<Message[] | null>(null);
-  const [outgoing, setOutgoing] = useState<Outgoing[]>([]);
+  const outgoing = useOutgoing(chatId);
   const [failed, setFailed] = useState(false);
   const [gone, setGone] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const loadingMore = useRef(false);
-  const queue = useRef(Promise.resolve());
 
   const load = useCallback(async () => {
+    // A message that arrives during the load may be missing from the reply, so those are kept.
+    const recent = serverNow() - 10_000;
     try {
       const page = await getMessages(chatId);
       setMessages((before) => {
+        const arrived = before?.filter((message) => Date.parse(message.sentAt) > recent) ?? [];
         const overlaps = before?.some((message) => message.id === page.at(-1)?.id);
         // After a long time away there may be a gap, so start again from the newest page.
-        return page.length < MESSAGES_PER_PAGE || !overlaps ? merge([], page) : merge(before!, page);
+        const fresh = page.length < MESSAGES_PER_PAGE || !overlaps;
+        return merge(fresh ? arrived : before!, page);
       });
       setHasMore(page.length === MESSAGES_PER_PAGE);
       setFailed(false);
@@ -66,6 +68,11 @@ export function useMessages(chatId: string) {
           );
         });
       }),
+      onSent((sentIn, result) => {
+        if (sentIn !== chatId) return;
+        if ('gone' in result) setGone(true);
+        else setMessages((before) => merge(before ?? [], [result.message]));
+      }),
     ];
     return () => stop.forEach((off) => off());
   }, [chatId, load]);
@@ -84,45 +91,6 @@ export function useMessages(chatId: string) {
     loadingMore.current = false;
   }, [chatId, hasMore, messages]);
 
-  const deliver = useCallback(
-    ({ clientId, text }: { clientId: string; text: string }) => {
-      // One at a time, so messages arrive in the order they were written.
-      queue.current = queue.current.then(async () => {
-        try {
-          const message = await sendMessage(chatId, clientId, text);
-          setMessages((before) => merge(before ?? [], [message]));
-          setOutgoing((before) => before.filter((item) => item.clientId !== clientId));
-        } catch (error) {
-          if (error instanceof ApiError && error.code === 'CHAT_NOT_FOUND') setGone(true);
-          setOutgoing((before) =>
-            before.map((item) => (item.clientId === clientId ? { ...item, failed: true } : item)),
-          );
-        }
-      });
-    },
-    [chatId],
-  );
-
-  const send = useCallback(
-    (text: string) => {
-      const sentAt = new Date(serverNow()).toISOString();
-      const item = { clientId: newId(), text, sentAt, failed: false };
-      setOutgoing((before) => [item, ...before]);
-      deliver(item);
-    },
-    [deliver],
-  );
-
-  const resend = useCallback(
-    (item: Outgoing) => {
-      setOutgoing((before) =>
-        before.map((o) => (o.clientId === item.clientId ? { ...o, failed: false } : o)),
-      );
-      deliver(item);
-    },
-    [deliver],
-  );
-
   const seen = useCallback(
     async (ids: string[]) => {
       const changed = await markSeen(chatId, ids);
@@ -131,5 +99,5 @@ export function useMessages(chatId: string) {
     [chatId],
   );
 
-  return { messages, outgoing, failed, gone, load, loadMore, send, resend, seen };
+  return { messages, outgoing, failed, gone, load, loadMore, seen };
 }

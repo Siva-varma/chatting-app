@@ -6,11 +6,12 @@ import { InboxStatus, useInboxRefresh } from '@/components/inbox-status';
 import { RiseIn } from '@/components/motion';
 import { Avatar, Body, Button, ErrorText, IconButton, TabScreen } from '@/components/ui';
 import { answerRequest, ApiError, type ChatRequest } from '@/lib/api';
+import { errorMessage } from '@/lib/errors';
 import { useInbox } from '@/lib/inbox';
 import { fonts, themed } from '@/lib/theme';
 
 export default function Requests() {
-  const { requests, failed } = useInbox();
+  const { requests, problem } = useInbox();
   const refreshControl = useInboxRefresh();
   return (
     <TabScreen
@@ -24,7 +25,7 @@ export default function Requests() {
           <RequestCard request={request} />
         </RiseIn>
       ))}
-      {requests?.length === 0 && !failed ? <Body>No requests right now.</Body> : null}
+      {requests?.length === 0 && !problem ? <Body>No requests right now.</Body> : null}
     </TabScreen>
   );
 }
@@ -43,7 +44,7 @@ function RequestCard({ request }: { request: ChatRequest }) {
     } catch (e) {
       // If the request is already gone, refreshing removes the card.
       if (!(e instanceof ApiError && e.code === 'REQUEST_NOT_FOUND')) {
-        setError('That didn’t work. Check your internet and try again.');
+        setError(errorMessage(e));
         setBusy(null);
         return;
       }

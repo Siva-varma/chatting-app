@@ -4,6 +4,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { Avatar, Body, Button, ErrorText, Screen, Title } from '@/components/ui';
 import { getBlocked, type Profile, setBlocked } from '@/lib/api';
+import { errorMessage } from '@/lib/errors';
 import { fonts, themed, useColors } from '@/lib/theme';
 
 export default function Blocked() {
@@ -17,8 +18,8 @@ export default function Blocked() {
     setError('');
     try {
       setPeople(await getBlocked());
-    } catch {
-      setError('Couldn’t load the list. Check your internet and try again.');
+    } catch (e) {
+      setError(errorMessage(e, 'Couldn’t load the list. Please try again.'));
     }
   }, []);
   useEffect(() => {
@@ -32,8 +33,8 @@ export default function Blocked() {
     try {
       await setBlocked(username, false);
       setPeople((before) => before?.filter((person) => person.username !== username) ?? null);
-    } catch {
-      setError('That didn’t work. Check your internet and try again.');
+    } catch (e) {
+      setError(errorMessage(e));
     }
     setBusy(null);
   }

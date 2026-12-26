@@ -10,20 +10,25 @@ import {
 } from 'react';
 import { AppState } from 'react-native';
 
-import { type Chat, type ChatRequest, getChats, getRequests } from './api';
+import { ApiError, type Chat, type ChatRequest, getChats, getRequests } from './api';
+import { isTemporary } from './errors';
 import { closeLive, onLive, openLive } from './live';
-import { clearNotifications, setUpNotifications } from './notifications';
+import { clearNotifications, registerForNotifications } from './notifications';
+import { clearOutbox } from './outbox';
 
 const TYPING_SHOWN_MS = 4000;
+const RETRY_AFTER_MS = 5000;
 
 type Inbox = {
   /** Null until the first load finishes. */
   chats: Chat[] | null;
   requests: ChatRequest[] | null;
-  failed: boolean;
+  /** The error code if the last load failed. What was loaded before that is still shown. */
+  problem: string | null;
   /** IDs of chats where the other person is typing now. */
   typing: ReadonlySet<string>;
-  refresh: () => Promise<void>;
+  /** Gives what it loaded, or null if that failed. */
+  refresh: () => Promise<{ chats: Chat[]; requests: ChatRequest[] } | null>;
 };
 
 const InboxContext = createContext<Inbox | null>(null);
@@ -32,22 +37,35 @@ const InboxContext = createContext<Inbox | null>(null);
 export function InboxProvider({ children }: PropsWithChildren) {
   const [chats, setChats] = useState<Chat[] | null>(null);
   const [requests, setRequests] = useState<ChatRequest[] | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
   const [typing, setTyping] = useState<ReadonlySet<string>>(new Set());
   const latest = useRef(0);
+  const [failures, setFailures] = useState(0);
 
   const refresh = useCallback(async () => {
     const id = ++latest.current;
     try {
       const [nextChats, nextRequests] = await Promise.all([getChats(), getRequests()]);
-      if (id !== latest.current) return;
-      setChats(nextChats);
-      setRequests(nextRequests);
-      setFailed(false);
-    } catch {
-      if (id === latest.current) setFailed(true);
+      if (id === latest.current) {
+        setChats(nextChats);
+        setRequests(nextRequests);
+        setProblem(null);
+      }
+      return { chats: nextChats, requests: nextRequests };
+    } catch (error) {
+      if (id !== latest.current) return null;
+      setProblem(error instanceof ApiError ? error.code : 'UNKNOWN');
+      // The server may be waking up, so the effect below tries again without being asked.
+      if (isTemporary(error)) setFailures((count) => count + 1);
+      return null;
     }
   }, []);
+
+  useEffect(() => {
+    if (failures === 0) return;
+    const timer = setTimeout(() => void refresh(), RETRY_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [failures, refresh]);
 
   useEffect(() => {
     // Several updates often arrive together. One reload covers them all.
@@ -59,7 +77,11 @@ export function InboxProvider({ children }: PropsWithChildren) {
     const typingTimers = new Map<string, ReturnType<typeof setTimeout>>();
     const setTypingIn = (chatId: string, on: boolean) => {
       clearTimeout(typingTimers.get(chatId));
-      if (on) typingTimers.set(chatId, setTimeout(() => setTypingIn(chatId, false), TYPING_SHOWN_MS));
+      if (on)
+        typingTimers.set(
+          chatId,
+          setTimeout(() => setTypingIn(chatId, false), TYPING_SHOWN_MS),
+        );
       setTyping((before) => {
         if (before.has(chatId) === on) return before;
         const next = new Set(before);
@@ -94,6 +116,7 @@ export function InboxProvider({ children }: PropsWithChildren) {
         openLive();
         refreshSoon();
         void clearNotifications();
+        void registerForNotifications();
       } else if (state === 'background') {
         closeLive();
       }
@@ -106,18 +129,13 @@ export function InboxProvider({ children }: PropsWithChildren) {
       for (const off of stop) off();
       subscription.remove();
       closeLive();
+      clearOutbox();
     };
   }, [refresh]);
 
-  // Ask about notifications only once there is something to be notified about.
-  const hasPeople = Boolean(chats?.length || requests?.length);
-  useEffect(() => {
-    if (hasPeople) void setUpNotifications();
-  }, [hasPeople]);
-
   const inbox = useMemo(
-    () => ({ chats, requests, failed, typing, refresh }),
-    [chats, requests, failed, typing, refresh],
+    () => ({ chats, requests, problem, typing, refresh }),
+    [chats, requests, problem, typing, refresh],
   );
   return <InboxContext value={inbox}>{children}</InboxContext>;
 }
