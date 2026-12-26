@@ -149,7 +149,7 @@ ${updated}
 <p>This policy covers the Ashlet app for Android, the server behind it and this website. Ashlet is run by ${name} (“we”). For anything about privacy, write to ${contact}.</p>
 <div class="card"><p><strong>In short</strong></p>
 <ul>
-<li>Messages are deleted for both people 24 hours after they’re seen, or after 7 days if they never are.</li>
+<li>Messages are deleted for both people 24 hours after they’re seen, or after 7 days if they never are. Unsending one deletes it sooner.</li>
 <li>Messages are <strong>not end-to-end encrypted</strong>. We could technically read them until they are deleted.</li>
 <li>We show no ads, use no analytics and don’t sell your data.</li>
 <li>You can delete your account at any time. Only reports are kept after that.</li>
@@ -164,7 +164,7 @@ ${updated}
 <dt>That you are an adult</dt>
 <dd>Only the time at which you confirmed that you’re ${MINIMUM_AGE} or older. We don’t ask for your date of birth or an ID. Kept until you delete your account.</dd>
 <dt>Messages</dt>
-<dd>The text, who sent it in which chat, and when it was sent, delivered and seen. Deleted 24 hours after the other person sees it, or 7 days after it was sent if they never do. At that moment our server stops showing it, and the database normally erases it within about a minute. Nobody can turn this off.</dd>
+<dd>The text, who sent it in which chat, when it was sent, delivered and seen, which message it replies to, and the emoji each of you reacted with. All of it is deleted together, 24 hours after the other person sees the message, or 7 days after it was sent if they never do. At that moment our server stops showing it, and the database normally erases it within about a minute. Nobody can turn this off. If the sender unsends a message, it is deleted from our server for both people right away. For about 24 hours we then keep only its random ID, who sent it, when and in which chat, but not the text, so that a late retry from the phone can’t bring it back.</dd>
 <dt>Requests and chats</dt>
 <dd>Who sent a request to whom, who chats with whom, and the time of the last message. A request that isn’t accepted is deleted after 7 days, and if it’s declined its message is deleted at once. An accepted chat stays in your list, even when it’s empty, until one of you blocks the other or deletes their account.</dd>
 <dt>When you were last online</dt>
@@ -290,7 +290,7 @@ ${updated}
 </ul>
 <p>Pick the reason that fits best. If it’s about a child, always pick child safety, so that we see it first.</p>
 <p>A copy of those messages is kept for 90 days so we can look at it, even after the originals are gone. We keep it longer only when the law requires it or an investigation or legal case needs it. The person isn’t told. Reporting also blocks them and deletes the chat for both of you.</p>
-<p>Report soon: once a message has been deleted, we can’t see it any more.</p>
+<p>Report soon: once a message has been deleted or unsent, we can’t see it any more. Copies already in a report stay, even if the message is unsent later.</p>
 <p>If you can’t use the app, write to ${contact}. <strong>If someone is in danger now, call your local emergency number first.</strong></p>
 <h2>What we do</h2>
 <p>We review reports. Depending on how serious it is, we may take no action, remove a profile photo, or suspend or close an account. We report child sexual abuse material to the authorities. We don’t scan messages automatically, so your reports matter.</p>
@@ -375,7 +375,7 @@ ${updated}
 <li><strong>Technical records and backups</strong> held by the companies that run our systems may take longer to clear. The <a href="/privacy">privacy policy</a> lists those companies.</li>
 </ul>
 <h2>Delete only some data</h2>
-<p>You don’t need to delete your account to remove your photo: go to Settings, then Edit profile. Messages delete themselves. Blocking someone deletes your chat with them for both of you.</p>`,
+<p>You don’t need to delete your account to remove your photo: go to Settings, then Edit profile. Messages delete themselves, and you can unsend your own sooner. Blocking someone deletes your chat with them for both of you.</p>`,
   },
 
   '/support': {
@@ -387,7 +387,7 @@ ${updated}
 <h2>Common questions</h2>
 <dl>
 <dt>When is a message deleted?</dt>
-<dd>24 hours after the other person sees it, for both of you. If they never see it, 7 days after you sent it. “Seen” means it was on their screen, in an open and unlocked chat.</dd>
+<dd>24 hours after the other person sees it, for both of you. If they never see it, 7 days after you sent it. If you unsend it, right away. “Seen” means it was on their screen, in an open and unlocked chat.</dd>
 <dt>Can I get a deleted message back?</dt>
 <dd>No. Neither can we.</dd>
 <dt>Are messages end-to-end encrypted?</dt>

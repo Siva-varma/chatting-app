@@ -36,10 +36,16 @@ const objectId = z
   .regex(/^[0-9a-f]{24}$/)
   .transform((id) => new ObjectId(id));
 
+const clientId = z.string().min(8).max(64);
 const sendMessageSchema = z.object({
-  clientId: z.string().min(8).max(64),
+  clientId,
   text: z.string().trim().min(1).max(2000),
+  /** Older app versions don't send this. */
+  replyTo: clientId.nullish(),
 });
+// Only whole emoji from Unicode's own list, so a reaction can never carry text or half an emoji.
+const oneEmoji = new RegExp('^\\p{RGI_Emoji}$', 'v');
+const reactionSchema = z.object({ emoji: z.string().regex(oneEmoji) });
 const seenSchema = z.object({ ids: z.array(objectId).min(1).max(200) });
 const reportSchema = z.object({
   username: usernameSchema,
@@ -58,6 +64,8 @@ export interface AppLimits {
   requestsPerHour?: number;
   messagesPerMinute?: number;
   messagesPerDay?: number;
+  /** Reactions and unsent messages together. */
+  messageChangesPerMinute?: number;
   perAccountPerMinute?: number;
 }
 
@@ -88,6 +96,7 @@ export function createApp({
   requestsPerHour = 30,
   messagesPerMinute = 120,
   messagesPerDay = 5000,
+  messageChangesPerMinute = 60,
   perAccountPerMinute = 600,
 }: Stores & {
   realtime: Realtime;
@@ -416,10 +425,12 @@ export function createApp({
     );
   });
 
-  const requireChat: RequestHandler<{ id: string }> = async (req, res, next) => {
+  const requireChat: RequestHandler<{ id: string; messageId?: string }> = async (req, res, next) => {
     const chat = await conversations.chat(meOf(res)._id, req.params.id);
     if (!chat) {
-      res.status(404).json({ error: 'CHAT_NOT_FOUND' });
+      // Also for a request that is still waiting: its message can't be changed yet.
+      const error = req.params.messageId ? 'MESSAGE_NOT_FOUND' : 'CHAT_NOT_FOUND';
+      res.status(404).json({ error });
       return;
     }
     res.locals.chat = chat;
@@ -457,6 +468,10 @@ export function createApp({
         res.status(404).json({ error: 'CHAT_NOT_FOUND' });
         return;
       }
+      if (sent === 'UNSENT') {
+        res.status(404).json({ error: 'MESSAGE_NOT_FOUND' });
+        return;
+      }
       const { message, created } = sent;
       res.status(created ? 201 : 200).json(toMessage(message, me._id));
       if (!created) return;
@@ -478,6 +493,51 @@ export function createApp({
     const seen = await conversations.markSeen(me._id, chatOf(res)._id, body.data.ids);
     realtime.updated(chatOf(res), seen);
     res.json(seen.map((message) => toMessage(message, me._id)));
+  });
+
+  const messageChangeLimiter = limitPerAccount(60_000, messageChangesPerMinute);
+
+  const react = async (id: string | undefined, emoji: string | null, res: Response) => {
+    const me = meOf(res);
+    const chat = chatOf(res);
+    const messageId = objectId.safeParse(id);
+    const message = messageId.success
+      ? await conversations.react(me._id, chat._id, messageId.data, emoji)
+      : null;
+    if (!message) {
+      res.status(404).json({ error: 'MESSAGE_NOT_FOUND' });
+      return;
+    }
+    realtime.updated(chat, [message]);
+    res.json(toMessage(message, me._id));
+  };
+
+  const reactionPath = '/chats/:id/messages/:messageId/reaction';
+  app.put(reactionPath, messageChangeLimiter, requireChat, async (req, res) => {
+    const body = reactionSchema.safeParse(req.body);
+    if (!body.success) {
+      res.status(400).json({ error: 'INVALID_EMOJI' });
+      return;
+    }
+    await react(req.params.messageId, body.data.emoji, res);
+  });
+
+  app.delete(reactionPath, messageChangeLimiter, requireChat, async (req, res) => {
+    await react(req.params.messageId, null, res);
+  });
+
+  app.delete('/chats/:id/messages/:messageId', messageChangeLimiter, requireChat, async (req, res) => {
+    const chat = chatOf(res);
+    const id = objectId.safeParse(req.params.messageId);
+    const result = id.success
+      ? await conversations.unsend(meOf(res)._id, chat._id, id.data)
+      : 'NOT_YOURS';
+    if (result === 'NOT_YOURS') {
+      res.status(404).json({ error: 'MESSAGE_NOT_FOUND' });
+      return;
+    }
+    if (result === 'UNSENT' && id.success) realtime.removed(chat, id.data);
+    res.json({ ok: true });
   });
 
   /** Blocking also deletes the chat for both people. */

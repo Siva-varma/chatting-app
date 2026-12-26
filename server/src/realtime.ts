@@ -22,6 +22,7 @@ function tokenExpiry(token: string): number | null {
 }
 
 export function toMessage(message: MessageDoc, me: ObjectId) {
+  const { [me.toHexString()]: mine = null, ...others } = message.reactions ?? {};
   return {
     id: message._id.toHexString(),
     clientId: message.clientId,
@@ -31,6 +32,9 @@ export function toMessage(message: MessageDoc, me: ObjectId) {
     deliveredAt: message.deliveredAt,
     seenAt: message.seenAt,
     expiresAt: message.expiresAt,
+    replyTo: message.replyTo ?? null,
+    reactions: { mine, theirs: Object.values(others)[0] ?? null },
+    rev: message.rev ?? 0,
   };
 }
 
@@ -165,7 +169,7 @@ export class Realtime {
     return answers.some((answer) => answer.status === 'fulfilled');
   }
 
-  /** Tells both people about new ticks or countdowns. */
+  /** Tells both people about new ticks, countdowns or reactions. */
   updated(chat: { participantIds: ObjectId[]; _id: ObjectId }, messages: MessageDoc[]): void {
     if (messages.length === 0) return;
     for (const userId of chat.participantIds) {
@@ -173,6 +177,15 @@ export class Realtime {
         chatId: chat._id.toHexString(),
         messages: messages.map((message) => toMessage(message, userId)),
       });
+    }
+  }
+
+  /** Tells both people that a message was unsent. */
+  removed(chat: { participantIds: ObjectId[]; _id: ObjectId }, id: ObjectId): void {
+    for (const userId of chat.participantIds) {
+      this.emit(userId, 'removed', { chatId: chat._id.toHexString(), ids: [id.toHexString()] });
+      // Older apps don't know `removed`, but do reload their list of chats.
+      this.emit(userId, 'inbox');
     }
   }
 

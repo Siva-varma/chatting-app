@@ -6,6 +6,8 @@ import type { UserDoc } from './users.js';
 export const UNSEEN_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
 /** Everyone's copy of a message is deleted 24 hours after the recipient sees it. */
 export const SEEN_LIFETIME_MS = 24 * 60 * 60 * 1000;
+/** How long the ID of an unsent message is remembered, so a late retry can't bring it back. */
+const UNSENT_MEMORY_MS = 24 * 60 * 60 * 1000;
 const PAGE_SIZE = 50;
 const DELIVERED_BATCH = 200;
 
@@ -42,6 +44,25 @@ export interface MessageDoc {
   deliveredAt: Date | null;
   seenAt: Date | null;
   expiresAt: Date;
+  // Messages stored by an older server have none of these.
+  /** The `clientId` of the message this answers. Never its text, which would outlive the original. */
+  replyTo?: string | null;
+  /** One emoji per person, by user ID. */
+  reactions?: Record<string, string>;
+  /** Goes up by one with every change, so phones can tell which of two copies is newer. */
+  rev?: number;
+}
+
+/**
+ * What unsending leaves in place of a message. It has no `conversationId`, so no chat ever finds it, but
+ * its `clientId` still blocks a retry of the same message.
+ */
+interface UnsentDoc {
+  _id: ObjectId;
+  clientId: string;
+  senderId: ObjectId;
+  unsentFrom: ObjectId;
+  expiresAt: Date;
 }
 
 type User = WithId<UserDoc>;
@@ -53,11 +74,14 @@ const pairKey = (a: ObjectId, b: ObjectId) => [a.toHexString(), b.toHexString()]
 export class ConversationStore {
   private readonly conversations: Collection<ConversationDoc>;
   private readonly messages: Collection<MessageDoc>;
+  /** The same collection as `messages`, because the two share the unique index on `clientId`. */
+  private readonly unsent: Collection<UnsentDoc>;
   private readonly users: Collection<UserDoc>;
 
   constructor(db: Db) {
     this.conversations = db.collection<ConversationDoc>('conversations');
     this.messages = db.collection<MessageDoc>('messages');
+    this.unsent = db.collection<UnsentDoc>('messages');
     this.users = db.collection<UserDoc>('users');
   }
 
@@ -303,14 +327,22 @@ export class ConversationStore {
 
   /**
    * `created` is false if this phone had already sent the same message. Returns null if the chat was
-   * deleted in the meantime.
+   * deleted in the meantime, and 'UNSENT' if this is a late retry of a message that was unsent.
    */
   async send(
     chat: ConversationDoc,
     from: ObjectId,
-    input: { clientId: string; text: string },
+    input: { clientId: string; text: string; replyTo?: string | null | undefined },
     now = new Date(),
-  ): Promise<{ message: MessageDoc; created: boolean } | null> {
+  ): Promise<{ message: MessageDoc; created: boolean } | 'UNSENT' | null> {
+    const original = input.replyTo
+      ? await this.messages.findOne({
+          senderId: { $in: chat.participantIds },
+          clientId: input.replyTo,
+          conversationId: chat._id,
+          expiresAt: { $gt: now },
+        })
+      : null;
     const message: MessageDoc = {
       _id: new ObjectId(),
       clientId: input.clientId,
@@ -321,12 +353,16 @@ export class ConversationStore {
       deliveredAt: null,
       seenAt: null,
       expiresAt: new Date(now.getTime() + UNSEEN_LIFETIME_MS),
+      replyTo: original?.clientId ?? null,
+      rev: 0,
     };
     try {
       await this.messages.insertOne(message);
     } catch (error) {
       if (!(error instanceof MongoServerError) || error.code !== 11000) throw error;
+      // Read once, because the message could be unsent between two reads.
       const existing = await this.messages.findOne({ senderId: from, clientId: input.clientId });
+      if (existing && 'unsentFrom' in existing) return 'UNSENT';
       if (existing && !existing.conversationId.equals(chat._id)) {
         throw Object.assign(new Error('clientId belongs to another chat'), { status: 400 });
       }
@@ -367,9 +403,13 @@ export class ConversationStore {
     if (!found[0]) return [];
     await this.messages.updateMany(
       { ...filter, _id: { $lte: found[0]._id } },
-      { $set: { deliveredAt: now } },
+      { $set: { deliveredAt: now }, $inc: { rev: 1 } },
     );
-    return found.map((m) => ({ ...m, deliveredAt: now }));
+    // Return what is stored, in case a message was also seen, unsent or reacted to just now.
+    return this.messages
+      .find({ ...filter, _id: { $in: found.map((m) => m._id) }, deliveredAt: { $ne: null } })
+      .sort({ _id: -1 })
+      .toArray();
   }
 
   /** Starts the 24-hour countdown on messages sent to `me`. Seeing one again doesn't restart it. */
@@ -386,6 +426,7 @@ export class ConversationStore {
           seenAt: now,
           deliveredAt: { $ifNull: ['$deliveredAt', now] },
           expiresAt: new Date(now.getTime() + SEEN_LIFETIME_MS),
+          rev: { $add: [{ $ifNull: ['$rev', 0] }, 1] },
         },
       },
     ]);
@@ -393,6 +434,59 @@ export class ConversationStore {
     return this.messages
       .find({ ...mine, seenAt: { $ne: null }, expiresAt: { $gt: now } })
       .toArray();
+  }
+
+  /** Sets or, with null, removes the reaction of `me`. Returns null if there is no such message. */
+  async react(
+    me: ObjectId,
+    conversationId: ObjectId,
+    id: ObjectId,
+    emoji: string | null,
+    now = new Date(),
+  ): Promise<MessageDoc | null> {
+    const message = { _id: id, conversationId, expiresAt: { $gt: now } };
+    const mine = `reactions.${me.toHexString()}`;
+    const changed = await this.messages.findOneAndUpdate(
+      { ...message, [mine]: { $ne: emoji } },
+      { ...(emoji ? { $set: { [mine]: emoji } } : { $unset: { [mine]: '' } }), $inc: { rev: 1 } },
+      { returnDocument: 'after' },
+    );
+    // Nothing to change if the reaction was already like that.
+    return changed ?? this.messages.findOne(message);
+  }
+
+  /**
+   * Deletes a message `me` sent, for both people. ALREADY_GONE says nothing about whose it was, and
+   * NOT_YOURS is only for messages that `me` can still see.
+   */
+  async unsend(
+    me: ObjectId,
+    conversationId: ObjectId,
+    id: ObjectId,
+    now = new Date(),
+  ): Promise<'UNSENT' | 'ALREADY_GONE' | 'NOT_YOURS'> {
+    const message = { _id: id, conversationId, expiresAt: { $gt: now } };
+    // One step, so there is no moment at which a retry could store the message again.
+    const removed = await this.messages.findOneAndUpdate({ ...message, senderId: me }, [
+      {
+        $replaceWith: {
+          _id: '$_id',
+          clientId: '$clientId',
+          senderId: '$senderId',
+          unsentFrom: '$conversationId',
+          expiresAt: new Date(now.getTime() + UNSENT_MEMORY_MS),
+        },
+      },
+    ]);
+    if (!removed) return (await this.messages.findOne(message)) ? 'NOT_YOURS' : 'ALREADY_GONE';
+
+    // The chat goes back to where it was in the list, unless a newer message has moved it since.
+    const [newest] = await this.page(conversationId, undefined, now);
+    await this.conversations.updateOne(
+      { _id: conversationId, lastMessageAt: removed.sentAt },
+      [{ $set: { lastMessageAt: newest?.sentAt ?? '$createdAt' } }],
+    );
+    return 'UNSENT';
   }
 
   /** Everyone `me` has an accepted chat with: the people who may see when `me` is online. */
@@ -408,7 +502,7 @@ export class ConversationStore {
   /** Deletes the conversation between two people, with every message in it. */
   async remove(a: ObjectId, b: ObjectId): Promise<void> {
     const found = await this.conversations.findOneAndDelete({ pairKey: pairKey(a, b) });
-    if (found) await this.messages.deleteMany({ conversationId: found._id });
+    if (found) await this.removeMessages([found]);
   }
 
   /** Deletes everything `me` took part in. Returns the other people, so they can be told. */
@@ -416,8 +510,15 @@ export class ConversationStore {
     const found = await this.conversations.find({ participantIds: me }).toArray();
     const ids = found.map((c) => c._id);
     await this.conversations.deleteMany({ _id: { $in: ids } });
-    await this.messages.deleteMany({ conversationId: { $in: ids } });
+    await this.removeMessages(found);
     return found.flatMap((c) => c.participantIds.filter((id) => !id.equals(me)));
+  }
+
+  private async removeMessages(from: ConversationDoc[]): Promise<void> {
+    const ids = from.map((c) => c._id);
+    const senders = from.flatMap((c) => c.participantIds);
+    await this.messages.deleteMany({ conversationId: { $in: ids } });
+    await this.unsent.deleteMany({ senderId: { $in: senders }, unsentFrom: { $in: ids } });
   }
 
   /** The chosen messages, limited to ones `from` really sent to `me`. */

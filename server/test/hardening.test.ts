@@ -126,7 +126,8 @@ describe('open routes', () => {
       ['get', '/usernames/sunny/availability'], ['get', '/users/bob_1'], ['post', '/users/bob_1/block'],
       ['get', '/requests'], ['post', '/requests'], ['post', `/requests/${id}/accept`],
       ['get', '/chats'], ['get', `/chats/${id}/messages`], ['post', `/chats/${id}/messages`],
-      ['post', `/chats/${id}/seen`], ['get', '/blocks'], ['post', '/reports'],
+      ['put', `/chats/${id}/messages/${id}/reaction`], ['delete', `/chats/${id}/messages/${id}/reaction`],
+      ['delete', `/chats/${id}/messages/${id}`], ['post', `/chats/${id}/seen`], ['get', '/blocks'], ['post', '/reports'],
     ] as const;
     for (const [method, path] of routes) {
       await request(service.app)[method](path).expect(401, { error: 'UNAUTHENTICATED' });

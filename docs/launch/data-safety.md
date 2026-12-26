@@ -15,7 +15,7 @@ adds a new data type below. Check them when they are merged.
 | Is all collected data encrypted in transit? | **Yes** | True only if `EXPO_PUBLIC_API_URL` starts with `https://` in the release build. Check it. Live updates use the same address (`mobile/src/lib/live.ts`). |
 | Which ways can people create an account? | **OAuth** (Google) | `mobile/src/lib/sign-in.ts`. Add "phone number" only if phone sign-in returns. |
 | Delete account URL | `https://<server>/delete-account` | `server/src/pages.ts` |
-| Can people ask for some data to be deleted without deleting the account? | **Yes** | They can remove their photo, and messages delete themselves. The same URL explains it. |
+| Can people ask for some data to be deleted without deleting the account? | **Yes** | They can remove their photo and unsend their messages, and messages delete themselves. The same URL explains it. |
 | Independent security review | **No** | There hasn't been one |
 
 **End-to-end encryption:** Google lets you leave out data that nobody but the two people can read. That does
@@ -38,7 +38,7 @@ no ad, analytics or crash-reporting code in `mobile/package.json` or `server/pac
 | Personal info > **User IDs** | Required | App functionality, Account management | `username`, `firebaseUid` in `server/src/users.ts` |
 | Photos and videos > **Photos** | Optional | App functionality | Profile photo only, `server/src/photos.ts` |
 | Messages > **Other in-app messages** | Required | App functionality, Fraud prevention and security | `server/src/conversations.ts`, and copies in reports in `server/src/safety.ts` |
-| App activity > **Other actions** | Required | App functionality, Fraud prevention and security | Last online, delivered and seen times, requests, blocks and reports |
+| App activity > **Other actions** | Required | App functionality, Fraud prevention and security | Last online, delivered and seen times, reactions, requests, blocks and reports |
 | Device or other IDs | Required | App functionality | Firebase installation ID, and the notification token in `server/src/push.ts` |
 
 Why "Device or other IDs" is required: people can refuse notifications, but Firebase still creates its own ID
@@ -62,6 +62,8 @@ The form has no field for this, but the answers must match the [privacy policy](
 | Data | Deleted | Evidence |
 | --- | --- | --- |
 | Message | 24 hours after it's seen, or 7 days after sending | `SEEN_LIFETIME_MS`, `UNSEEN_LIFETIME_MS`, and the `expiresAt` index |
+| Reply reference and reactions | With their message | Stored inside it |
+| Unsent message | At once. Its random ID, sender, time and chat stay for 24 hours, without the text | `unsend`, `UNSENT_MEMORY_MS` in `server/src/conversations.ts` |
 | Request nobody accepts | 7 days | `expiresAt` on the conversation |
 | Accepted chat, without its messages | On block or account deletion | `remove`, `removeAll` |
 | Report, with message copies | 90 days, unless on hold | `REPORT_LIFETIME_MS` in `server/src/safety.ts` |

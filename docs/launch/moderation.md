@@ -19,7 +19,7 @@ These are our own goals. Where the law gives a shorter time, the law wins.
 | Order from a court or government | At once | **Call a lawyer.** In India the limit can be 3 hours. |
 
 **The server doesn't alert you about new reports.** Look every day, at a fixed time. A message that was not
-copied into a report is gone within 24 hours to 7 days.
+copied into a report is gone within 24 hours to 7 days, or at once if its sender unsends it.
 
 ## Look at reports
 
