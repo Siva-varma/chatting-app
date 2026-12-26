@@ -26,7 +26,8 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "node --env-file-if-exists=.env dist/index.js",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "moderate": "tsx --env-file-if-exists=.env scripts/moderate.ts"
   },
   "engines": {
     "node": ">=22.24.0"
