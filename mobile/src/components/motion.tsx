@@ -79,21 +79,26 @@ export function RiseIn({
   return <Animated.View style={[style, animated]}>{children}</Animated.View>;
 }
 
-/** Bursts out from nothing, and again each time `when` changes. */
+/** Bursts out from nothing, and again each time `when` changes. A higher `order` starts later. */
 export function Pop({
   when,
+  order = 0,
   style,
   children,
-}: PropsWithChildren<{ when?: string | number; style?: StyleProp<ViewStyle> }>) {
+}: PropsWithChildren<{
+  when?: string | number;
+  order?: number;
+  style?: StyleProp<ViewStyle>;
+}>) {
   const scale = useSharedValue(0);
   useEffect(() => {
     scale.set(
       withSequence(
-        withTiming(0.2, { duration: 0 }),
-        withSpring(1, { damping: 8, stiffness: 220, mass: 1 }),
+        withTiming(order > 0 ? 0 : 0.2, { duration: 0 }),
+        withDelay(order * 28, withSpring(1, { damping: 8, stiffness: 220, mass: 1 })),
       ),
     );
-  }, [when, scale]);
+  }, [when, order, scale]);
   const animated = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
   return <Animated.View style={[style, animated]}>{children}</Animated.View>;
 }
@@ -268,6 +273,28 @@ function Spark({
     };
   });
   return <Animated.View style={[dot(ember.size, color), animated]} />;
+}
+
+/** Lights up its parent for a moment, to point it out. */
+export function Glow() {
+  const colors = useColors();
+  const reducedMotion = useReducedMotion();
+  const light = useSharedValue(0.5);
+  useEffect(() => {
+    light.set(withDelay(350, withTiming(0, { duration: 1000, easing: Easing.out(Easing.quad) })));
+  }, [light]);
+  const animated = useAnimatedStyle(() => ({ opacity: light.get() }));
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        StyleSheet.absoluteFill,
+        { backgroundColor: colors.accent },
+        // Without motion it is simply lit until the parent takes it away.
+        reducedMotion ? layout.lit : animated,
+      ]}
+    />
+  );
 }
 
 /** Messages that already flew in, so scrolling back to them does not play it again. */
@@ -508,6 +535,7 @@ function dot(size: number, backgroundColor: string): ViewStyle {
 }
 
 const layout = StyleSheet.create({
+  lit: { opacity: 0.35 },
   middle: { alignItems: 'center', justifyContent: 'center' },
   burn: { position: 'absolute', top: 0, bottom: 0 },
   message: { maxWidth: '82%' },

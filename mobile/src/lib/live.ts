@@ -7,6 +7,8 @@ type Events = {
   connect: () => void;
   message: (data: { chatId: string; message: Message }, received: () => void) => void;
   updated: (data: { chatId: string; messages: Message[] }) => void;
+  /** Messages that were unsent. */
+  removed: (data: { chatId: string; ids: string[] }) => void;
   presence: (data: { chatId: string; online: boolean; lastSeenAt: string }) => void;
   typing: (data: { chatId: string }) => void;
   /** The list of chats or requests changed. */

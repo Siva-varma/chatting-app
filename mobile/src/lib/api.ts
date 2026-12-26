@@ -38,6 +38,12 @@ export type Message = {
   deliveredAt: string | null;
   seenAt: string | null;
   expiresAt: string;
+  // The rest is missing from a server that is older than this app.
+  /** The `clientId` of the message this one answers. Its text is never part of a reply. */
+  replyTo?: string | null;
+  reactions?: { mine: string | null; theirs: string | null };
+  /** Goes up with every change of the message, so the newest version is known. */
+  rev?: number;
 };
 export type ReportReason = 'child_safety' | 'spam' | 'harassment' | 'illegal' | 'other';
 export const MESSAGES_PER_PAGE = 50;
@@ -205,8 +211,28 @@ export function getMessages(chatId: string, before?: string): Promise<Message[]>
   return request<Message[]>(`/chats/${chatId}/messages${before ? `?before=${before}` : ''}`);
 }
 
-export function sendMessage(chatId: string, clientId: string, text: string): Promise<Message> {
-  return request<Message>(`/chats/${chatId}/messages`, { clientId, text });
+export function sendMessage(
+  chatId: string,
+  message: { clientId: string; text: string; replyTo?: string },
+): Promise<Message> {
+  return request<Message>(`/chats/${chatId}/messages`, message);
+}
+
+/** Null removes the reaction. */
+export function setReaction(
+  chatId: string,
+  messageId: string,
+  emoji: string | null,
+): Promise<Message> {
+  const path = `/chats/${chatId}/messages/${messageId}/reaction`;
+  return emoji
+    ? request<Message>(path, { emoji }, 'PUT')
+    : request<Message>(path, undefined, 'DELETE');
+}
+
+/** Deletes a message of your own for both people. */
+export async function unsendMessage(chatId: string, messageId: string): Promise<void> {
+  await request(`/chats/${chatId}/messages/${messageId}`, undefined, 'DELETE');
 }
 
 export function markSeen(chatId: string, ids: string[]): Promise<Message[]> {
