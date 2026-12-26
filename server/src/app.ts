@@ -73,6 +73,8 @@ export interface AppLimits {
 export interface AppVersions {
   minVersionCode: number;
   latestVersionCode: number;
+  /** Where to get the newest version. Without it, the app opens the support page. */
+  updateUrl?: string | undefined;
 }
 
 /** The signed-in user's profile. Only for routes behind `requireProfile`. */
@@ -136,8 +138,10 @@ export function createApp({
   });
 
   app.get('/config', (_req, res) => {
-    const { minVersionCode, latestVersionCode } = versions;
-    res.set('Cache-Control', 'public, max-age=300').json({ minVersionCode, latestVersionCode });
+    const { minVersionCode, latestVersionCode, updateUrl } = versions;
+    res
+      .set('Cache-Control', 'public, max-age=300')
+      .json({ minVersionCode, latestVersionCode, ...(updateUrl ? { updateUrl } : {}) });
   });
 
   // Open, because image components can't send a sign-in token. The address itself can't be guessed.

@@ -17,6 +17,7 @@ const schema = z.object({
   /** App versions, as Android version codes. 0 means "not set". */
   MIN_VERSION_CODE: z.coerce.number().int().min(0).default(0),
   LATEST_VERSION_CODE: z.coerce.number().int().min(0).default(0),
+  PLAY_STORE_URL: z.string().optional(),
   FIREBASE_PROJECT_ID: z.string().min(1),
   /** The service account key as JSON. Needed for notifications and for deleting accounts fully. */
   FIREBASE_SERVICE_ACCOUNT: z

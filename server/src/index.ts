@@ -71,6 +71,7 @@ async function start() {
     versions: {
       minVersionCode: config.MIN_VERSION_CODE,
       latestVersionCode: config.LATEST_VERSION_CODE,
+      updateUrl: config.PLAY_STORE_URL || undefined,
     },
   });
   if (!serviceAccount) {
