@@ -74,4 +74,6 @@ Reports are in the MongoDB collection `reports`, with copies of the messages. Th
 ## Before publishing
 
 - Create your own signing key, and add its SHA-1 to Firebase. Google Play adds a second one.
-- Write a privacy policy and terms, and link to them from the app. Google Play requires the policy.
+- The server shows the privacy policy, terms and other pages Google Play requires. Set `CONTACT_EMAIL` and
+  `LEGAL_NAME` for them, and have a lawyer check the texts: they are drafts.
+- Follow [docs/launch/release-checklist.md](docs/launch/release-checklist.md), step by step.

@@ -4,6 +4,7 @@ import { ObjectId, type WithId } from 'mongodb';
 import { z } from 'zod';
 import { requireAuth, uidOf, type VerifyToken } from './auth.js';
 import type { ConversationDoc, ConversationStore } from './conversations.js';
+import { publicPages } from './pages.js';
 import { isJpeg, type PhotoStore } from './photos.js';
 import type { PushService } from './push.js';
 import { type Realtime, toMessage } from './realtime.js';
@@ -97,6 +98,7 @@ export function createApp({
       .send(photo);
   });
 
+  app.use(publicPages());
   app.use(requireAuth(verifyToken));
 
   app.get('/me', async (_req, res) => {
