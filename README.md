@@ -13,6 +13,8 @@ Design: https://claude.ai/artifact/29PVsGGwpMg68WZeVzxZNa (private to its owner 
   username and photo.
 - Someone new has to send a request, which you accept or decline. Declining is never revealed.
 - Messages arrive live, with sent, delivered and seen ticks, typing, and online status.
+- Reply to a message, react with an emoji, or unsend your own message for both people.
+- Invite someone with a link that opens the app with your username filled in.
 - A message is deleted for both people 24 hours after it is seen, or after 7 days if it never is. "Seen"
   means on the screen, in an open and unlocked chat. MongoDB removes it within about a minute, and the API
   stops returning it at once.
@@ -20,7 +22,8 @@ Design: https://claude.ai/artifact/29PVsGGwpMg68WZeVzxZNa (private to its owner 
 - App lock, notifications that never say who wrote or what, block, report, and full account deletion.
 
 Messages are encrypted on their way to and from the server, but not end to end: whoever runs the
-server could read them until they are deleted.
+server could read them until they are deleted. The plan to change that is in
+[docs/encryption-plan.md](docs/encryption-plan.md).
 
 ## Set up Firebase
 

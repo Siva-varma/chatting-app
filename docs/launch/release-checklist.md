@@ -18,17 +18,15 @@ before it can publish.
 
 ## 2. The app must have these before you upload
 
-Google Play rejects chat apps without them. They were not in the code when this was written (commit `58b1cb3`).
+Google Play rejects chat apps without them. All are in the app from version code 7 and the server released with it.
 
-- [ ] People agree to the terms and community guidelines **before** they can create a profile, with links to both.
-- [ ] A link to the privacy policy inside the app, also after signing in.
-- [ ] The "I'm 18 or older" step.
-- [ ] The `child_safety` report reason, and a way to hold reports past 90 days.
-- [ ] `ashlet://i/<username>` opens that person in the app. Without it, invite links do nothing.
-- [ ] A way to delete the sign-in of someone who never picked a username.
+- People agree to the terms and confirm that they're 18 or older before they can create a profile.
+- Links to the privacy policy and terms, also in Settings.
+- A `child_safety` report reason, and a way to hold reports past 90 days.
+- A way to delete the account, and the sign-in of someone who never picked a username.
 
-The web pages already describe the 18+ step, the report reason and the hold. **Don't put the pages online
-before those are.**
+People who joined with version 6 or older never saw the 18+ question. Ask them again, or delete those test accounts,
+before launch.
 
 ## 3. Put the pages online 📱
 
@@ -153,7 +151,7 @@ and sign up again.
 
 ## 10. Launch 📱
 
-- [ ] All of section 2 is in the version you publish.
+- [ ] The version you publish is version code 7 or newer.
 - [ ] The lawyer has answered, and the texts are changed.
 - [ ] Choose only the countries you decided on. Play Console may start with more.
 - [ ] Start with a small share of people if Play Console offers it.

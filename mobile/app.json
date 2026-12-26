@@ -11,7 +11,7 @@
     "platforms": ["android"],
     "android": {
       "package": "com.ashlet.app",
-      "versionCode": 6,
+      "versionCode": 7,
       "googleServicesFile": "./google-services.json",
       "allowBackup": false,
       "adaptiveIcon": {

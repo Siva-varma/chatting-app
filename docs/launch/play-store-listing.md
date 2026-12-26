@@ -2,8 +2,7 @@
 
 Draft text, ready to paste. Limits and rules checked on 26 December 2026 ([sources](#sources)).
 
-Every claim matches the code today, except **adults only**, which needs the "I'm 18 or older" step in the
-release you upload. If a feature changes, change this text too.
+Every claim matches the app from version code 7. If a feature changes, change this text too.
 
 ## App name (at most 30 characters)
 
@@ -24,6 +23,8 @@ MESSAGES THAT DON'T PILE UP
 • A countdown shows how long each seen message has left
 • See when a message was sent, delivered and seen
 • See when the other person is typing or online
+• Reply to a message, or react with an emoji
+• Changed your mind? Unsend a message for both of you
 • When the time is up, the message is deleted from our server too
 
 JUST THE TWO OF YOU
