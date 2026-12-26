@@ -4,10 +4,12 @@ import { useState } from 'react';
 import { Icon } from '@/components/icon';
 import { Body, Button, Card, ErrorText, Row, Screen, Title } from '@/components/ui';
 import { report, type ReportReason } from '@/lib/api';
+import { errorMessage } from '@/lib/errors';
 import { useInbox } from '@/lib/inbox';
 import { useColors } from '@/lib/theme';
 
 const REASONS: [ReportReason, string][] = [
+  ['child_safety', 'A child is at risk'],
   ['spam', 'Spam or a scam'],
   ['harassment', 'Harassment or threats'],
   ['illegal', 'Something illegal'],
@@ -31,8 +33,8 @@ export default function Report() {
       await report(params.username, reason, messageIds);
       router.dismissTo('/');
       await refresh();
-    } catch {
-      setError('The report wasn’t sent. Check your internet and try again.');
+    } catch (e) {
+      setError(errorMessage(e, 'The report wasn’t sent. Please try again.'));
       setBusy(false);
     }
   }

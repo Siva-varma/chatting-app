@@ -6,6 +6,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { Avatar, Button, ErrorText, Field, Screen, Title } from '@/components/ui';
 import { type Profile, removePhoto, updateName, uploadPhoto } from '@/lib/api';
+import { errorMessage } from '@/lib/errors';
 import { useSession } from '@/lib/session';
 
 /** Lets the person choose a photo, and returns it as a small square JPEG. Null if they cancel. */
@@ -43,8 +44,8 @@ export default function EditProfile() {
       const next = await action();
       if (next) setProfile(next);
       if (next && what === 'name') router.back();
-    } catch {
-      setError('That didn’t save. Check your internet and try again.');
+    } catch (e) {
+      setError(errorMessage(e, 'That didn’t save. Please try again.'));
     }
     setBusy(null);
   }

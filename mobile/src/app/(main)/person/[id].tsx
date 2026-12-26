@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { Avatar, Body, Button, Card, ErrorText, Row, Screen, Title } from '@/components/ui';
 import { getMessages, setBlocked } from '@/lib/api';
+import { errorMessage } from '@/lib/errors';
 import { useInbox } from '@/lib/inbox';
 import { fonts, themed } from '@/lib/theme';
 
@@ -34,8 +35,8 @@ export default function Person() {
     setError('');
     try {
       await action();
-    } catch {
-      setError('That didn’t work. Check your internet and try again.');
+    } catch (e) {
+      setError(errorMessage(e));
     }
     setBusy(false);
   }

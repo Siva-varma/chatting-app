@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { AppState } from 'react-native';
 
 import { serverNow } from './api';
 
@@ -10,8 +11,16 @@ const HOUR = 60 * MINUTE;
 export function useNow(everyMs = 10_000): number {
   const [now, setNow] = useState(serverNow);
   useEffect(() => {
-    const timer = setInterval(() => setNow(serverNow()), everyMs);
-    return () => clearInterval(timer);
+    const update = () => setNow(serverNow());
+    const timer = setInterval(update, everyMs);
+    // Timers stand still in the background, so catch up at once: messages may have burned since.
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') update();
+    });
+    return () => {
+      clearInterval(timer);
+      subscription.remove();
+    };
   }, [everyMs]);
   return now;
 }

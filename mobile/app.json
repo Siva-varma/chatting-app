@@ -8,9 +8,7 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#000000",
-    "platforms": [
-      "android"
-    ],
+    "platforms": ["android"],
     "android": {
       "package": "com.ashlet.app",
       "versionCode": 6,
@@ -23,13 +21,21 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "blockedPermissions": [
-        "android.permission.SYSTEM_ALERT_WINDOW"
-      ]
+      "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"]
     },
     "plugins": [
-      "expo-router",
-      "expo-font",
+      ["expo-router", { "sitemap": false }],
+      [
+        "expo-font",
+        {
+          "fonts": [
+            "./node_modules/@expo-google-fonts/red-hat-display/700Bold/RedHatDisplay_700Bold.ttf",
+            "./node_modules/@expo-google-fonts/red-hat-display/800ExtraBold/RedHatDisplay_800ExtraBold.ttf",
+            "./node_modules/@expo-google-fonts/red-hat-text/400Regular/RedHatText_400Regular.ttf",
+            "./node_modules/@expo-google-fonts/red-hat-text/600SemiBold/RedHatText_600SemiBold.ttf"
+          ]
+        }
+      ],
       "expo-system-ui",
       [
         "expo-splash-screen",
@@ -68,7 +74,8 @@
         "expo-build-properties",
         {
           "android": {
-            "kotlinVersion": "2.3.21"
+            "kotlinVersion": "2.3.21",
+            "useLegacyPackaging": true
           }
         }
       ]

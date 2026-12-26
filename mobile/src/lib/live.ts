@@ -13,6 +13,10 @@ type Events = {
   inbox: () => void;
 };
 
+/** The last token was refused, so the next attempt asks for a new one. */
+let refused = false;
+let refusals = 0;
+
 const [, origin = API_URL, basePath = ''] = /^(https?:\/\/[^/]+)(.*)$/.exec(API_URL) ?? [];
 const socket = io(origin, {
   path: `${basePath.replace(/\/$/, '')}/socket.io`,
@@ -21,7 +25,7 @@ const socket = io(origin, {
   auth: (send) => {
     const user = getAuth().currentUser;
     if (!user) return send({});
-    getIdToken(user).then(
+    getIdToken(user, refused).then(
       (token) => send({ token }),
       () => send({}),
     );
@@ -35,15 +39,28 @@ let retry: ReturnType<typeof setTimeout> | undefined;
 function retrySoon() {
   if (!wanted || socket.active) return;
   clearTimeout(retry);
-  retry = setTimeout(() => wanted && socket.connect(), 5000);
+  // Longer each time, so an account the server keeps refusing doesn't use up the battery.
+  const wait = Math.min(60_000, 5000 * 2 ** refusals);
+  retry = setTimeout(() => wanted && socket.connect(), wait);
 }
-socket.on('connect_error', retrySoon);
+socket.on('connect', () => {
+  refused = false;
+  refusals = 0;
+});
+socket.on('connect_error', () => {
+  if (!socket.active) {
+    refused = true;
+    refusals++;
+  }
+  retrySoon();
+});
 socket.on('disconnect', retrySoon);
 // This reply is what turns one tick into two on the sender's phone.
 socket.on('message', (_data, received?: () => void) => received?.());
 
 export function openLive(): void {
   wanted = true;
+  refusals = 0;
   socket.connect();
 }
 

@@ -1,9 +1,9 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, RefreshControl } from 'react-native';
+import { ActivityIndicator, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
 import { useInbox } from '@/lib/inbox';
-import { useColors } from '@/lib/theme';
+import { fonts, themed, useColors } from '@/lib/theme';
 
 import { Button, ErrorText } from './ui';
 
@@ -36,12 +36,26 @@ export function useInboxRefresh() {
 
 /** Shows that the inbox is loading or could not be loaded. Shows nothing when all is well. */
 export function InboxStatus() {
+  const styles = useStyles();
   const colors = useColors();
-  const { chats, failed, refresh } = useInbox();
-  if (failed) {
+  const { chats, problem, refresh } = useInbox();
+  // These two pass by themselves: the inbox keeps trying.
+  if (problem === 'NETWORK' || problem === 'SERVER_ASLEEP') {
+    return (
+      <View accessible accessibilityLiveRegion="polite" style={styles.waiting}>
+        <ActivityIndicator color={colors.accent} />
+        <Text style={styles.text}>
+          {problem === 'NETWORK'
+            ? 'No connection. We’ll keep trying.'
+            : 'Waking up… This can take up to a minute.'}
+        </Text>
+      </View>
+    );
+  }
+  if (problem) {
     return (
       <>
-        <ErrorText>Couldn’t refresh. Check your internet and try again.</ErrorText>
+        <ErrorText>Couldn’t refresh. Please try again.</ErrorText>
         <Button label="Try again" kind="secondary" onPress={() => void refresh()} />
       </>
     );
@@ -49,3 +63,17 @@ export function InboxStatus() {
   if (!chats) return <ActivityIndicator accessibilityLabel="Loading" color={colors.accent} />;
   return null;
 }
+
+const useStyles = themed((colors) =>
+  StyleSheet.create({
+    waiting: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      padding: 14,
+      borderRadius: 16,
+      backgroundColor: colors.card,
+    },
+    text: { flex: 1, fontFamily: fonts.strong, fontSize: 15, lineHeight: 21, color: colors.text },
+  }),
+);

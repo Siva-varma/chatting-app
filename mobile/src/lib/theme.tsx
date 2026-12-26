@@ -168,6 +168,19 @@ function savedOwnAccents(): string[] {
   }
 }
 
+const savedAccent = () => parseHex(SecureStore.getItem(ACCENT_KEY) ?? '') ?? DEFAULT_ACCENT;
+
+/** The colours for a screen outside `ThemeProvider`. It never throws. */
+export function savedColors(): Colors {
+  try {
+    const choice = savedChoice();
+    const scheme = choice === 'system' ? Appearance.getColorScheme() : choice;
+    return makeColors(scheme === 'light' ? 'light' : 'dark', savedAccent());
+  } catch {
+    return dark;
+  }
+}
+
 /** Keeps the keyboard and the phone's own dialogs in the same theme as the app. */
 function applyToPhone(choice: ThemeChoice) {
   Appearance.setColorScheme?.(choice === 'system' ? 'unspecified' : choice);
@@ -177,9 +190,7 @@ export function ThemeProvider({ children }: PropsWithChildren) {
   const [choice, setChoiceState] = useState(savedChoice);
   const phone = useColorScheme();
   const scheme: Scheme = choice === 'system' ? (phone === 'light' ? 'light' : 'dark') : choice;
-  const [accent, setAccentState] = useState(
-    () => parseHex(SecureStore.getItem(ACCENT_KEY) ?? '') ?? DEFAULT_ACCENT,
-  );
+  const [accent, setAccentState] = useState(savedAccent);
   const [ownAccents, setOwnAccents] = useState(savedOwnAccents);
   const colors = useMemo(() => makeColors(scheme, accent), [scheme, accent]);
   const [wipe, setWipe] = useState<(Point & { color: string; apply: () => void }) | null>(null);

@@ -1,14 +1,19 @@
 // import { router } from 'expo-router';
-import { useState } from 'react';
-import { type LayoutRectangle, ScrollView, StyleSheet, View } from 'react-native';
+import { lazy, Suspense, useState } from 'react';
+import { type LayoutRectangle, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { BlowingMessage } from '@/components/blowing-message';
 import { GoogleLogo /* , Icon */ } from '@/components/icon';
+import { LegalLink } from '@/components/legal-link';
 import { RiseIn } from '@/components/motion';
 import { Body, Button, ErrorText, Title } from '@/components/ui';
 import { signInErrorMessage, signInWithGoogle } from '@/lib/sign-in';
-import { themed } from '@/lib/theme';
+import { fonts, themed } from '@/lib/theme';
+
+// It uses a large drawing library, which people who are signed in never need.
+const BlowingMessage = lazy(async () => ({
+  default: (await import('@/components/blowing-message')).BlowingMessage,
+}));
 
 export default function Welcome() {
   const styles = useStyles();
@@ -32,7 +37,9 @@ export default function Welcome() {
     <SafeAreaView style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content}>
         <View onLayout={(event) => setArt(event.nativeEvent.layout)} style={styles.art} />
-        {art ? <BlowingMessage width={art.width} artHeight={art.height} /> : null}
+        <Suspense fallback={null}>
+          {art ? <BlowingMessage width={art.width} artHeight={art.height} /> : null}
+        </Suspense>
         <RiseIn style={styles.words}>
           <Title large>{'Say it.\nThen it’s gone.'}</Title>
           <Body>Every message burns away 24 hours after it’s seen.</Body>
@@ -55,6 +62,12 @@ export default function Welcome() {
             onPress={() => router.push('/phone')}
             disabled={busy}
           /> */}
+          <View style={styles.legal}>
+            <Text style={styles.legalText}>You agree to our </Text>
+            <LegalLink page="terms" label="Terms" />
+            <Text style={styles.legalText}> and </Text>
+            <LegalLink page="privacy" label="Privacy Policy" />
+          </View>
         </RiseIn>
       </ScrollView>
     </SafeAreaView>
@@ -67,6 +80,13 @@ const useStyles = themed((colors) =>
     content: { flexGrow: 1 },
     art: { flex: 1, minHeight: 280 },
     words: { padding: 24, gap: 14 },
+    legal: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    legalText: { fontFamily: fonts.body, fontSize: 14, lineHeight: 20, color: colors.muted },
     google: {
       width: 30,
       height: 30,

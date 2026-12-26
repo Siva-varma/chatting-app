@@ -28,7 +28,8 @@ import { type Message, serverNow } from '@/lib/api';
 import { useInbox } from '@/lib/inbox';
 import { sendTyping } from '@/lib/live';
 import { useLock } from '@/lib/lock';
-import { type Outgoing, useMessages } from '@/lib/messages';
+import { useMessages } from '@/lib/messages';
+import { type Outgoing, resend, send } from '@/lib/outbox';
 import { fonts, themed, useColors } from '@/lib/theme';
 import { clockTime, lastSeen, shareLeft, timeLeft, useNow } from '@/lib/time';
 
@@ -47,9 +48,10 @@ export default function ChatScreen() {
   const styles = useStyles();
   const colors = useColors();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { chats, typing } = useInbox();
+  const { chats, typing, problem } = useInbox();
   const chat = chats?.find((c) => c.id === id && c.status === 'chatting');
-  const { messages, outgoing, failed, gone, load, loadMore, send, resend, seen } = useMessages(id);
+  const username = useMemo(() => chats?.find((c) => c.id === id)?.with.username, [chats, id]);
+  const { messages, outgoing, failed, gone, load, loadMore, seen } = useMessages(id);
   const now = useNow();
   // Only messages from after this moment fly in, not the ones that were already here.
   const [openedAt] = useState(serverNow);
@@ -102,19 +104,11 @@ export default function ChatScreen() {
         'message' in item ? (
           <Bubble
             message={item.message}
-            now={now}
-            onReport={
-              item.message.mine || !chat
-                ? undefined
-                : () =>
-                    router.push({
-                      pathname: '/report',
-                      params: { username: chat.with.username, messageIds: item.message.id },
-                    })
-            }
+            {...countdown(item.message, now)}
+            reportTo={item.message.mine ? undefined : username}
           />
         ) : (
-          <OutgoingBubble item={item.outgoing} onRetry={() => resend(item.outgoing)} />
+          <OutgoingBubble item={item.outgoing} onRetry={() => resend(id, item.outgoing)} />
         );
       return (
         <MessageMotion
@@ -129,10 +123,11 @@ export default function ChatScreen() {
         </MessageMotion>
       );
     },
-    [now, chat, resend, openedAt],
+    [now, username, id, openedAt],
   );
 
-  if (gone || (chats && !chat)) {
+  // When the list couldn't be loaded, it may be too old to know about this chat.
+  if (gone || (chats && !chat && !problem)) {
     return (
       <Screen onBack={goBack} footer={<Button label="Back to chats" onPress={goBack} />}>
         <Title>This chat is gone</Title>
@@ -152,7 +147,7 @@ export default function ChatScreen() {
 
   const submit = () => {
     if (!text.trim()) return;
-    send(text.trim());
+    send(id, text.trim());
     setText('');
     setLaunches((count) => count + 1);
     lastTyping.current = 0;
@@ -201,11 +196,12 @@ export default function ChatScreen() {
             renderItem={renderItem}
             contentContainerStyle={styles.list}
             keyboardShouldPersistTaps="handled"
-            onEndReached={() => void loadMore()}
+            onEndReached={loadMore}
             onEndReachedThreshold={0.5}
             onViewableItemsChanged={onViewable}
             viewabilityConfig={VIEWABILITY}
-            maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: 80 }}
+            maintainVisibleContentPosition={KEEP_PLACE}
+            windowSize={9}
           />
         ) : (
           <View style={styles.middle}>
@@ -225,7 +221,7 @@ export default function ChatScreen() {
 
         {failed ? (
           <View style={styles.failed}>
-            <ErrorText>Couldn’t load messages. Check your internet.</ErrorText>
+            <ErrorText>Couldn’t load messages.</ErrorText>
             <Button label="Try again" kind="secondary" onPress={() => void load()} />
           </View>
         ) : null}
@@ -274,20 +270,42 @@ export default function ChatScreen() {
 
 // A message counts once most of it has been on screen for a moment, not while scrolling past.
 const VIEWABILITY = { itemVisiblePercentThreshold: 60, minimumViewTime: 300 };
+// Constants, because a new object each time would draw the whole list again on every key press.
+const KEEP_PLACE = { minIndexForVisible: 0, autoscrollToTopThreshold: 80 };
+
+/** The parts of a bubble that change with time. They change rarely, so most updates cost nothing. */
+function countdown({ seenAt, expiresAt }: Message, now: number) {
+  if (!seenAt) return { left: null, share: null, lastHour: false };
+  return {
+    left: `${timeLeft(expiresAt, now)} left`,
+    share: Math.ceil(shareLeft(expiresAt, now) * 200) / 200,
+    lastHour: Date.parse(expiresAt) - now < 60 * 60 * 1000,
+  };
+}
+
+const REPORT_ACTION = [{ name: 'longpress', label: 'Report' }];
 
 const Bubble = memo(function Bubble({
   message,
-  now,
-  onReport,
+  left,
+  share,
+  lastHour,
+  reportTo,
 }: {
   message: Message;
-  now: number;
-  onReport?: () => void;
-}) {
+  /** The username of the sender, who can then be reported with a long press. */
+  reportTo?: string;
+} & ReturnType<typeof countdown>) {
   const styles = useStyles();
   const colors = useColors();
-  const { mine, seenAt, deliveredAt, expiresAt } = message;
-  const left = seenAt ? `${timeLeft(expiresAt, now)} left` : null;
+  const { mine, seenAt, deliveredAt } = message;
+  const onLongPress = reportTo
+    ? () =>
+        router.push({
+          pathname: '/report',
+          params: { username: reportTo, messageIds: message.id },
+        })
+    : undefined;
   const tick = seenAt ? 'Seen' : deliveredAt ? 'Delivered' : 'Sent';
   const label = [
     mine ? 'You' : 'Them',
@@ -300,8 +318,9 @@ const Bubble = memo(function Bubble({
     <Pressable
       accessible
       accessibilityLabel={label.filter(Boolean).join('. ')}
-      accessibilityHint={onReport ? 'Long press to report' : undefined}
-      onLongPress={onReport}
+      accessibilityActions={onLongPress && REPORT_ACTION}
+      onAccessibilityAction={onLongPress}
+      onLongPress={onLongPress}
       style={[styles.bubble, mine ? styles.mine : styles.theirs]}
     >
       <BubbleContent
@@ -311,8 +330,8 @@ const Bubble = memo(function Bubble({
         icon={mine ? (deliveredAt ? 'checks' : 'check') : null}
         iconColor={seenAt ? colors.seen : colors.onMineSoft}
         left={left}
-        share={seenAt ? shareLeft(expiresAt, now) : null}
-        lastHour={seenAt !== null && Date.parse(expiresAt) - now < 60 * 60 * 1000}
+        share={share}
+        lastHour={lastHour}
       />
     </Pressable>
   );

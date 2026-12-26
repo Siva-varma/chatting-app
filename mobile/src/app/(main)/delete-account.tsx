@@ -1,11 +1,10 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert } from 'react-native';
 
 import { Body, Button, ErrorText, Field, Screen, Title } from '@/components/ui';
-import { deleteAccount } from '@/lib/api';
+import { deleteEverything } from '@/lib/account';
+import { errorMessage } from '@/lib/errors';
 import { useSession } from '@/lib/session';
-import { deleteSignIn, signOut } from '@/lib/sign-in';
 import { cleanUsername } from '@/lib/username';
 
 export default function DeleteAccount() {
@@ -20,16 +19,9 @@ export default function DeleteAccount() {
     setBusy(true);
     setError('');
     try {
-      const { signInDeleted } = await deleteAccount();
-      if (!signInDeleted && !(await deleteSignIn())) {
-        Alert.alert(
-          'Almost everything is deleted',
-          'Your profile, chats and messages are gone. Your phone number or email is still held by the sign-in service.',
-        );
-      }
-      await signOut();
-    } catch {
-      setError('Your account wasn’t deleted. Check your internet and try again.');
+      await deleteEverything();
+    } catch (e) {
+      setError(errorMessage(e, 'Your account wasn’t deleted. Please try again.'));
       setBusy(false);
     }
   }

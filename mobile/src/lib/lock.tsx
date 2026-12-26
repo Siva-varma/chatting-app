@@ -10,7 +10,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { AppState, Keyboard, StyleSheet, View } from 'react-native';
+import { AppState, BackHandler, Keyboard, StyleSheet, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
 import { Pop } from '@/components/motion';
@@ -57,8 +57,25 @@ export function LockProvider({ children }: PropsWithChildren) {
   }, []);
 
   const unlock = useCallback(async () => {
-    if (await ask()) setLocked(false);
+    const level = await LocalAuthentication.getEnrolledLevelAsync().catch(() => null);
+    // Without a screen lock on the phone there is nothing left to ask for. Removing it already
+    // took the phone's PIN, and staying locked would shut the person out for good.
+    if (level === LocalAuthentication.SecurityLevel.NONE) {
+      SecureStore.setItem(KEY, 'off');
+      setEnabledState(false);
+      setLocked(false);
+    } else if (await ask()) setLocked(false);
   }, [ask]);
+
+  useEffect(() => {
+    if (!locked) return;
+    // Otherwise "back" would move around in the hidden screens.
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      BackHandler.exitApp();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [locked]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {

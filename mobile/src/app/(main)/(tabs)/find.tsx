@@ -1,19 +1,14 @@
 import { router } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Avatar, Body, Button, ErrorText, Field, TabScreen } from '@/components/ui';
 import { ApiError, type Chat, findUser, type FoundUser, getChats, sendRequest } from '@/lib/api';
+import { errorMessage } from '@/lib/errors';
 import { useInbox } from '@/lib/inbox';
+import { setInvite, useInvite } from '@/lib/invite';
 import { fonts, themed } from '@/lib/theme';
 import { cleanUsername, isValidUsername } from '@/lib/username';
-
-function errorMessage(error: unknown): string {
-  const code = error instanceof ApiError ? error.code : '';
-  if (code === 'NETWORK') return 'No connection. Check your internet and try again.';
-  if (code === 'TOO_MANY_REQUESTS') return 'That’s a lot of tries. Please wait a while.';
-  return 'Something went wrong. Please try again.';
-}
 
 export default function Find() {
   const styles = useStyles();
@@ -36,7 +31,7 @@ export default function Find() {
     setBusy(null);
   }
 
-  async function search() {
+  async function search(username = cleanUsername(query)) {
     if (!isValidUsername(username)) {
       setError('Usernames have 3–20 letters, numbers or underscores.');
       return;
@@ -55,6 +50,17 @@ export default function Find() {
     }
     if (id === latestSearch.current) setBusy(null);
   }
+
+  // Opened from an invite link. It only searches: sending a request is up to the person.
+  const invite = useInvite();
+  useEffect(() => {
+    if (!invite) return;
+    setInvite(null);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- it reacts to a link, not to state
+    changeQuery(`@${invite}`);
+    void search(invite);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when there is a new link
+  }, [invite]);
 
   async function send(user: FoundUser) {
     const id = latestSearch.current;
@@ -80,7 +86,12 @@ export default function Find() {
   async function openChat(user: FoundUser) {
     const isTheirs = (chat: Chat) => chat.with.username === user.username;
     try {
-      const chat = chats?.find(isTheirs) ?? (await getChats()).find(isTheirs);
+      let chat = chats?.find(isTheirs);
+      if (!chat) {
+        chat = (await getChats()).find(isTheirs);
+        // The chat screen looks for it in the list, so that must know about it first.
+        await refresh();
+      }
       if (chat) router.push(`/chat/${chat.id}`);
     } catch (e) {
       setError(errorMessage(e));
