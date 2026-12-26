@@ -2,19 +2,27 @@ import express, { type ErrorRequestHandler, type RequestHandler, type Response }
 import { rateLimit } from 'express-rate-limit';
 import { ObjectId, type WithId } from 'mongodb';
 import { z } from 'zod';
+import { removeAccount, type Stores } from './accounts.js';
 import { requireAuth, uidOf, type VerifyToken } from './auth.js';
-import type { ConversationDoc, ConversationStore } from './conversations.js';
-import { isJpeg, type PhotoStore } from './photos.js';
-import type { PushService } from './push.js';
+import type { ConversationDoc } from './conversations.js';
+import type { IpLimiter } from './limits.js';
+import { logError } from './log.js';
+import { isJpeg } from './photos.js';
 import { type Realtime, toMessage } from './realtime.js';
-import { REPORT_REASONS, type SafetyStore } from './safety.js';
+import { REPORT_REASONS } from './safety.js';
 import { isReserved, usernameSchema } from './username.js';
-import type { UserDoc, UserStore } from './users.js';
+import type { UserDoc } from './users.js';
 
-const displayNameSchema = z.string().trim().min(1).max(40);
+// Line breaks and marks that reverse the text direction could make a name imitate the app or someone else.
+const displayNameSchema = z
+  .string()
+  .transform((name) => name.replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, ' ').trim())
+  .pipe(z.string().min(1).max(40));
 const createProfileSchema = z.object({
   username: usernameSchema,
   displayName: displayNameSchema,
+  /** Older app versions don't send this. Only the time is stored, never a birth date. */
+  adult: z.literal(true).optional(),
 });
 
 const sendRequestSchema = z.object({
@@ -44,6 +52,20 @@ function toProfile(user: UserDoc) {
   return { username: user.username, displayName: user.displayName, photoUrl: user.photoUrl };
 }
 
+export interface AppLimits {
+  usernameChecksPerMinute?: number;
+  requestsPerHour?: number;
+  messagesPerMinute?: number;
+  messagesPerDay?: number;
+  perAccountPerMinute?: number;
+}
+
+/** Android version codes. 0 means "not set". */
+export interface AppVersions {
+  minVersionCode: number;
+  latestVersionCode: number;
+}
+
 /** The signed-in user's profile. Only for routes behind `requireProfile`. */
 function meOf(res: Response): WithId<UserDoc> {
   return res.locals.me as WithId<UserDoc>;
@@ -58,29 +80,54 @@ export function createApp({
   realtime,
   verifyToken,
   deleteSignIn,
+  ipLimiter,
+  isReady,
+  versions = { minVersionCode: 0, latestVersionCode: 0 },
   usernameChecksPerMinute = 60,
   requestsPerHour = 30,
   messagesPerMinute = 120,
-}: {
-  users: UserStore;
-  conversations: ConversationStore;
-  safety: SafetyStore;
-  photos: PhotoStore;
-  push: PushService;
+  messagesPerDay = 5000,
+  perAccountPerMinute = 600,
+}: Stores & {
   realtime: Realtime;
   verifyToken: VerifyToken;
   /** Deletes the Firebase account, which holds the phone number and email. */
   deleteSignIn?: ((uid: string) => Promise<void>) | undefined;
-  usernameChecksPerMinute?: number;
-  requestsPerHour?: number;
-  messagesPerMinute?: number;
-}) {
+  ipLimiter: IpLimiter;
+  /** Whether the database answers. */
+  isReady: () => Promise<boolean>;
+  versions?: AppVersions | undefined;
+} & AppLimits) {
   const app = express();
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '16kb' }));
+  app.use((_req, res, next) => {
+    res.set({
+      'Cache-Control': 'no-store',
+      'Content-Security-Policy':
+        "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      'Referrer-Policy': 'no-referrer',
+      'Strict-Transport-Security': 'max-age=31536000',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    next();
+  });
 
+  // For the host's "is it alive" check, so it must not depend on the database: a restart won't fix that.
   app.get('/health', (_req, res) => {
     res.json({ ok: true });
+  });
+
+  app.use(ipLimiter);
+  app.use(express.json({ limit: '16kb' }));
+
+  app.get('/health/ready', async (_req, res) => {
+    const ok = await isReady();
+    res.status(ok ? 200 : 503).json({ ok });
+  });
+
+  app.get('/config', (_req, res) => {
+    const { minVersionCode, latestVersionCode } = versions;
+    res.set('Cache-Control', 'public, max-age=300').json({ minVersionCode, latestVersionCode });
   });
 
   // Open, because image components can't send a sign-in token. The address itself can't be guessed.
@@ -92,15 +139,62 @@ export function createApp({
     }
     res
       .type('image/jpeg')
-      .set('X-Content-Type-Options', 'nosniff')
       .set('Cache-Control', 'private, max-age=86400')
       .send(photo);
   });
 
   app.use(requireAuth(verifyToken));
 
-  app.get('/me', async (_req, res) => {
-    const user = await users.findByUid(uidOf(res));
+  const limitPerAccount = (windowMs: number, limit: number) =>
+    rateLimit({
+      windowMs,
+      limit,
+      keyGenerator: (_req, res) => uidOf(res),
+      standardHeaders: true,
+      legacyHeaders: false,
+      message: { error: 'TOO_MANY_REQUESTS' },
+    });
+  // Shared by every route that reveals whether a username exists, so none can be used to harvest them.
+  const usernameLimiter = limitPerAccount(60_000, usernameChecksPerMinute);
+  app.use(limitPerAccount(60_000, perAccountPerMinute));
+
+  app.use(async (_req, res, next) => {
+    res.locals.me = await users.findByUid(uidOf(res));
+    next();
+  });
+
+  // Also for people without a profile, who still have a sign-in, and for suspended people. Reports stay.
+  app.delete('/me', async (_req, res) => {
+    const me = res.locals.me as WithId<UserDoc> | null;
+    if (me) {
+      const stores = { users, conversations, safety, photos, push };
+      const others = await removeAccount(stores, me._id);
+      realtime.disconnect(me._id);
+      for (const other of others) realtime.emit(other, 'inbox');
+    }
+
+    let signInDeleted = false;
+    if (deleteSignIn) {
+      try {
+        await deleteSignIn(uidOf(res));
+        signInDeleted = true;
+      } catch (error) {
+        logError('Could not delete a sign-in account', error);
+      }
+    }
+    res.json({ signInDeleted });
+  });
+
+  app.use((_req, res, next) => {
+    if (res.locals.me?.suspendedAt) {
+      res.status(403).json({ error: 'ACCOUNT_SUSPENDED' });
+      return;
+    }
+    next();
+  });
+
+  app.get('/me', (_req, res) => {
+    const user = res.locals.me as UserDoc | null;
     if (!user) {
       res.status(404).json({ error: 'PROFILE_NOT_FOUND' });
       return;
@@ -108,12 +202,12 @@ export function createApp({
     res.json(toProfile(user));
   });
 
-  app.post('/me', async (req, res) => {
+  app.post('/me', usernameLimiter, async (req, res) => {
     const body = createProfileSchema.safeParse(req.body);
     if (!body.success) {
       const field = body.error.issues[0]?.path[0];
-      const error = field === 'username' ? 'INVALID_USERNAME' : 'INVALID_DISPLAY_NAME';
-      res.status(400).json({ error });
+      const errors: Record<string, string> = { username: 'INVALID_USERNAME', adult: 'BAD_REQUEST' };
+      res.status(400).json({ error: errors[String(field)] ?? 'INVALID_DISPLAY_NAME' });
       return;
     }
     if (isReserved(body.data.username)) {
@@ -128,17 +222,9 @@ export function createApp({
     res.status(201).json(toProfile(result.user));
   });
 
-  const limitPerAccount = (windowMs: number, limit: number) =>
-    rateLimit({
-      windowMs,
-      limit,
-      keyGenerator: (_req, res) => uidOf(res),
-      standardHeaders: true,
-      legacyHeaders: false,
-      message: { error: 'TOO_MANY_REQUESTS' },
-    });
-  // Shared by every route that reveals whether a username exists, so none can be used to harvest them.
-  const usernameLimiter = limitPerAccount(60_000, usernameChecksPerMinute);
+  /** True if `other` blocked `me`, who must never find out: they are told there is no such person. */
+  const hidesFrom = async (other: WithId<UserDoc>, me: WithId<UserDoc>) =>
+    (await safety.hasBlocked(other._id, me._id)) && !(await safety.hasBlocked(me._id, other._id));
 
   app.get('/usernames/:username/availability', usernameLimiter, async (req, res) => {
     const username = usernameSchema.safeParse(req.params.username);
@@ -146,17 +232,18 @@ export function createApp({
       res.status(400).json({ error: 'INVALID_USERNAME' });
       return;
     }
-    const taken = isReserved(username.data) || (await users.usernameExists(username.data));
-    res.json({ available: !taken });
+    const user = await users.findByUsername(username.data);
+    const me = res.locals.me as WithId<UserDoc> | null;
+    // Someone who was blocked is told that this person doesn't exist, so the name must look free too.
+    const free = !user || (me !== null && (await hidesFrom(user, me)));
+    res.json({ available: free && !isReserved(username.data) });
   });
 
-  const requireProfile: RequestHandler = async (_req, res, next) => {
-    const me = await users.findByUid(uidOf(res));
-    if (!me) {
+  const requireProfile: RequestHandler = (_req, res, next) => {
+    if (!res.locals.me) {
       res.status(403).json({ error: 'PROFILE_REQUIRED' });
       return;
     }
-    res.locals.me = me;
     next();
   };
   // Everything below needs a finished profile.
@@ -169,9 +256,13 @@ export function createApp({
       return;
     }
     const me = meOf(res);
-    await users.update(me._id, { displayName: displayName.data });
+    await users.setDisplayName(me._id, displayName.data);
     res.json(toProfile({ ...me, displayName: displayName.data }));
   });
+
+  const removePhotoAt = async (photoUrl: string | null | undefined) => {
+    if (photoUrl) await photos.remove(photoUrl.slice('/photos/'.length));
+  };
 
   app.put(
     '/me/photo',
@@ -183,40 +274,25 @@ export function createApp({
         return;
       }
       const me = meOf(res);
-      const photoUrl = `/photos/${await photos.save(me._id, req.body)}`;
-      await users.update(me._id, { photoUrl });
+      const id = await photos.save(me._id, req.body);
+      const photoUrl = `/photos/${id}`;
+      const before = await users.setPhoto(me._id, photoUrl);
+      if (!before) {
+        // The account was deleted during the upload.
+        await photos.remove(id);
+        res.status(403).json({ error: 'PROFILE_REQUIRED' });
+        return;
+      }
+      await removePhotoAt(before.photoUrl);
       res.json(toProfile({ ...me, photoUrl }));
     },
   );
 
   app.delete('/me/photo', async (_req, res) => {
     const me = meOf(res);
-    await users.update(me._id, { photoUrl: null });
-    await photos.remove(me._id);
+    const before = await users.setPhoto(me._id, null);
+    await removePhotoAt(before?.photoUrl);
     res.json(toProfile({ ...me, photoUrl: null }));
-  });
-
-  app.delete('/me', async (_req, res) => {
-    const me = meOf(res);
-    // The profile goes last: if anything before it fails, the person can simply try again.
-    const others = await conversations.removeAll(me._id);
-    await safety.removeAll(me._id);
-    await push.removeAll(me._id);
-    await photos.remove(me._id);
-    await users.remove(me._id);
-    realtime.disconnect(me._id);
-    for (const other of others) realtime.emit(other, 'inbox');
-
-    let signInDeleted = false;
-    if (deleteSignIn) {
-      try {
-        await deleteSignIn(me.firebaseUid);
-        signInDeleted = true;
-      } catch (error) {
-        console.error('Could not delete a sign-in account', error);
-      }
-    }
-    res.json({ signInDeleted });
   });
 
   app.post('/devices', async (req, res) => {
@@ -243,11 +319,12 @@ export function createApp({
       return;
     }
     const me = meOf(res);
-    if (await safety.isBlocked(me._id, user._id)) {
-      const mine = (await safety.blockedBy(me._id)).some((id) => id.equals(user._id));
-      // Someone who has been blocked is not told so.
-      if (mine) res.json({ ...toProfile(user), relation: 'blocked' });
-      else res.status(404).json({ error: 'USER_NOT_FOUND' });
+    if (await safety.hasBlocked(me._id, user._id)) {
+      res.json({ ...toProfile(user), relation: 'blocked' });
+      return;
+    }
+    if (user.suspendedAt || (await hidesFrom(user, me))) {
+      res.status(404).json({ error: 'USER_NOT_FOUND' });
       return;
     }
     res.json({ ...toProfile(user), relation: await conversations.relation(me._id, user._id) });
@@ -262,13 +339,24 @@ export function createApp({
     }
     const me = meOf(res);
     const to = await users.findByUsername(body.data.username);
-    if (!to || to._id.equals(me._id) || (await safety.isBlocked(me._id, to._id))) {
+    if (
+      !to ||
+      to.suspendedAt ||
+      to._id.equals(me._id) ||
+      (await safety.isBlocked(me._id, to._id))
+    ) {
       res.status(404).json({ error: 'USER_NOT_FOUND' });
       return;
     }
     const result = await conversations.request(me._id, to._id, body.data.text);
     if (result !== 'SENT') {
       res.status(409).json({ error: result });
+      return;
+    }
+    // Again, because a block or a deleted account may have come in between.
+    if ((await safety.isBlocked(me._id, to._id)) || (await users.usable([to._id])).length === 0) {
+      await conversations.remove(me._id, to._id);
+      res.status(404).json({ error: 'USER_NOT_FOUND' });
       return;
     }
     res.status(201).json({ relation: 'requested' });
@@ -352,6 +440,7 @@ export function createApp({
   app.post(
     '/chats/:id/messages',
     limitPerAccount(60_000, messagesPerMinute),
+    limitPerAccount(24 * 60 * 60_000, messagesPerDay),
     requireChat,
     async (req, res) => {
       const body = sendMessageSchema.safeParse(req.body);
@@ -361,7 +450,12 @@ export function createApp({
       }
       const me = meOf(res);
       const chat = chatOf(res);
-      const { message, created } = await conversations.send(chat, me._id, body.data);
+      const sent = await conversations.send(chat, me._id, body.data);
+      if (!sent) {
+        res.status(404).json({ error: 'CHAT_NOT_FOUND' });
+        return;
+      }
+      const { message, created } = sent;
       res.status(created ? 201 : 200).json(toMessage(message, me._id));
       if (!created) return;
 
@@ -405,7 +499,7 @@ export function createApp({
     }
     const me = meOf(res);
     const other = await users.findByUsername(String(username));
-    if (!other || other._id.equals(me._id)) {
+    if (!other || other._id.equals(me._id) || (await hidesFrom(other, me))) {
       res.status(404).json({ error: 'USER_NOT_FOUND' });
       return;
     }
@@ -437,13 +531,16 @@ export function createApp({
     res.status(404).json({ error: 'NOT_FOUND' });
   });
 
-  const onError: ErrorRequestHandler = (error, _req, res, next) => {
+  // All four parameters are needed: they are how Express recognises an error handler.
+  const onError: ErrorRequestHandler = (error, _req, res, _next) => {
     if (res.headersSent) {
-      next(error);
+      // The reply is already on its way, so only the live update or notification after it failed.
+      logError('Work after a reply failed', error);
+      if (!res.writableEnded) res.destroy();
       return;
     }
     const status = typeof error?.status === 'number' ? error.status : 500;
-    if (status >= 500) console.error(error);
+    if (status >= 500) logError('A request failed', error);
     res.status(status).json({ error: status >= 500 ? 'INTERNAL_ERROR' : 'BAD_REQUEST' });
   };
   app.use(onError);

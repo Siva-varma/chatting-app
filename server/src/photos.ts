@@ -19,10 +19,10 @@ export class PhotoStore {
     await this.photos.createIndex({ userId: 1 });
   }
 
+  /** Does not delete the photo before it: that waits until the profile points to the new one. */
   async save(userId: ObjectId, data: Buffer): Promise<string> {
     const _id = randomBytes(24).toString('base64url');
     await this.photos.insertOne({ _id, userId, data: new Binary(data) });
-    await this.photos.deleteMany({ userId, _id: { $ne: _id } });
     return _id;
   }
 
@@ -31,7 +31,11 @@ export class PhotoStore {
     return photo ? (photo.data as unknown as Buffer) : null;
   }
 
-  async remove(userId: ObjectId): Promise<void> {
+  async remove(id: string): Promise<void> {
+    await this.photos.deleteOne({ _id: id });
+  }
+
+  async removeAll(userId: ObjectId): Promise<void> {
     await this.photos.deleteMany({ userId });
   }
 }

@@ -8,6 +8,10 @@ export interface UserDoc {
   photoUrl: string | null;
   lastSeenAt: Date;
   createdAt: Date;
+  /** When they said they are 18 or older. Missing for profiles made by older app versions. */
+  adultConfirmedAt?: Date;
+  /** Set by a moderator. While it is there, the account can't be used. */
+  suspendedAt?: Date;
 }
 
 export type CreateUserResult =
@@ -38,16 +42,36 @@ export class UserStore {
     return this.users.find({ _id: { $in: ids } }).toArray();
   }
 
-  async usernameExists(username: string): Promise<boolean> {
-    return (await this.users.findOne({ username }, { projection: { _id: 1 } })) !== null;
-  }
-
   async touch(id: ObjectId, now = new Date()): Promise<void> {
     await this.users.updateOne({ _id: id }, { $set: { lastSeenAt: now } });
   }
 
-  async update(id: ObjectId, change: Partial<Pick<UserDoc, 'displayName' | 'photoUrl'>>) {
-    return this.users.findOneAndUpdate({ _id: id }, { $set: change }, { returnDocument: 'after' });
+  async setDisplayName(id: ObjectId, displayName: string): Promise<void> {
+    await this.users.updateOne({ _id: id }, { $set: { displayName } });
+  }
+
+  /** Returns the profile as it was before, so exactly one caller gets to delete each old photo. */
+  setPhoto(id: ObjectId, photoUrl: string | null): Promise<WithId<UserDoc> | null> {
+    return this.users.findOneAndUpdate(
+      { _id: id },
+      { $set: { photoUrl } },
+      { returnDocument: 'before' },
+    );
+  }
+
+  async setSuspended(id: ObjectId, suspended: boolean): Promise<void> {
+    await this.users.updateOne(
+      { _id: id },
+      suspended ? { $set: { suspendedAt: new Date() } } : { $unset: { suspendedAt: '' } },
+    );
+  }
+
+  /** Those of `ids` that still exist and are not suspended. */
+  async usable(ids: ObjectId[]): Promise<ObjectId[]> {
+    const found = await this.users
+      .find({ _id: { $in: ids }, suspendedAt: { $exists: false } }, { projection: { _id: 1 } })
+      .toArray();
+    return found.map((user) => user._id);
   }
 
   async remove(id: ObjectId): Promise<void> {
@@ -59,9 +83,17 @@ export class UserStore {
     firebaseUid: string;
     username: string;
     displayName: string;
+    adult?: true | undefined;
   }): Promise<CreateUserResult> {
     const now = new Date();
-    const user: UserDoc = { ...input, photoUrl: null, lastSeenAt: now, createdAt: now };
+    const { adult, ...names } = input;
+    const user: UserDoc = {
+      ...names,
+      photoUrl: null,
+      lastSeenAt: now,
+      createdAt: now,
+      ...(adult ? { adultConfirmedAt: now } : {}),
+    };
     try {
       await this.users.insertOne(user);
       return { ok: true, user };

@@ -3,11 +3,13 @@ import { z } from 'zod';
 const RESERVED = new Set([
   'admin',
   'administrator',
+  'ashlet',
   'help',
   'moderator',
   'official',
   'root',
   'security',
+  'staff',
   'support',
   'system',
 ]);

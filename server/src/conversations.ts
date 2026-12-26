@@ -7,6 +7,7 @@ export const UNSEEN_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
 /** Everyone's copy of a message is deleted 24 hours after the recipient sees it. */
 export const SEEN_LIFETIME_MS = 24 * 60 * 60 * 1000;
 const PAGE_SIZE = 50;
+const DELIVERED_BATCH = 200;
 
 interface Summary {
   messages: number;
@@ -173,7 +174,9 @@ export class ConversationStore {
       accept ? { $set: { status: 'accepted' }, $unset: { expiresAt: '' } } : { $set: { status: 'declined' } },
     );
     if (!found) return null;
-    if (!accept) await this.messages.deleteMany({ conversationId: id });
+    if (!accept) {
+      await this.messages.deleteMany({ conversationId: id, senderId: found.requestedBy });
+    }
     return found.requestedBy;
   }
 
@@ -195,7 +198,7 @@ export class ConversationStore {
     return found.flatMap((c) => {
       const from = people.get(c._id.toHexString());
       const message = messages.find((m) => m.conversationId.equals(c._id));
-      if (!from || !message) return [];
+      if (!from || from.suspendedAt || !message) return [];
       const { text, sentAt, _id } = message;
       return [{ id: c._id.toHexString(), from, messageId: _id.toHexString(), text, sentAt }];
     });
@@ -298,13 +301,16 @@ export class ConversationStore {
       .toArray();
   }
 
-  /** `created` is false if this phone had already sent the same message. */
+  /**
+   * `created` is false if this phone had already sent the same message. Returns null if the chat was
+   * deleted in the meantime.
+   */
   async send(
     chat: ConversationDoc,
     from: ObjectId,
     input: { clientId: string; text: string },
     now = new Date(),
-  ): Promise<{ message: MessageDoc; created: boolean }> {
+  ): Promise<{ message: MessageDoc; created: boolean } | null> {
     const message: MessageDoc = {
       _id: new ObjectId(),
       clientId: input.clientId,
@@ -321,14 +327,28 @@ export class ConversationStore {
     } catch (error) {
       if (!(error instanceof MongoServerError) || error.code !== 11000) throw error;
       const existing = await this.messages.findOne({ senderId: from, clientId: input.clientId });
-      if (!existing?.conversationId.equals(chat._id)) throw error;
+      if (existing && !existing.conversationId.equals(chat._id)) {
+        throw Object.assign(new Error('clientId belongs to another chat'), { status: 400 });
+      }
+      if (!existing) throw error;
       return { message: existing, created: false };
     }
-    await this.conversations.updateOne({ _id: chat._id }, { $max: { lastMessageAt: now } });
+    const { matchedCount } = await this.conversations.updateOne(
+      { _id: chat._id },
+      { $max: { lastMessageAt: now } },
+    );
+    if (matchedCount === 0) {
+      // A block or a deleted account removed the chat, so nothing may stay behind in it.
+      await this.messages.deleteOne({ _id: message._id });
+      return null;
+    }
     return { message, created: true };
   }
 
-  /** Marks messages sent to `me` as delivered, in one chat or in all of them. Returns those changed. */
+  /**
+   * Marks messages sent to `me` as delivered, in one chat or in all of them. Returns the newest of those
+   * changed: there can be far too many to hold in memory.
+   */
   async markDelivered(me: ObjectId, conversationId?: ObjectId, now = new Date()) {
     const ids = conversationId
       ? [conversationId]
@@ -343,10 +363,10 @@ export class ConversationStore {
       deliveredAt: null,
       expiresAt: { $gt: now },
     };
-    const found = await this.messages.find(filter).toArray();
-    if (found.length === 0) return [];
+    const found = await this.messages.find(filter).sort({ _id: -1 }).limit(DELIVERED_BATCH).toArray();
+    if (!found[0]) return [];
     await this.messages.updateMany(
-      { _id: { $in: found.map((m) => m._id) }, deliveredAt: null },
+      { ...filter, _id: { $lte: found[0]._id } },
       { $set: { deliveredAt: now } },
     );
     return found.map((m) => ({ ...m, deliveredAt: now }));
@@ -370,7 +390,9 @@ export class ConversationStore {
       },
     ]);
     // Return what is stored rather than `now`, in case another phone saw a message first.
-    return this.messages.find({ ...mine, seenAt: { $ne: null } }).toArray();
+    return this.messages
+      .find({ ...mine, seenAt: { $ne: null }, expiresAt: { $gt: now } })
+      .toArray();
   }
 
   /** Everyone `me` has an accepted chat with: the people who may see when `me` is online. */

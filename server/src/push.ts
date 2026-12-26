@@ -1,4 +1,9 @@
 import type { Collection, Db, ObjectId } from 'mongodb';
+import { logError } from './log.js';
+
+const MAX_PHONES = 10;
+/** Firebase drops a token its phone has not used for 270 days. */
+const TOKEN_LIFETIME_S = 270 * 24 * 60 * 60;
 
 interface DeviceDoc {
   _id: string; // The push token.
@@ -20,7 +25,8 @@ export class PushService {
   }
 
   async createIndexes(): Promise<void> {
-    await this.devices.createIndex({ userId: 1 });
+    await this.devices.createIndex({ userId: 1, updatedAt: -1 });
+    await this.devices.createIndex({ updatedAt: 1 }, { expireAfterSeconds: TOKEN_LIFETIME_S });
   }
 
   /** A phone belongs to whoever signed in on it last. */
@@ -30,6 +36,14 @@ export class PushService {
       { $set: { userId, updatedAt: new Date() } },
       { upsert: true },
     );
+    const extra = await this.devices
+      .find({ userId })
+      .sort({ updatedAt: -1 })
+      .skip(MAX_PHONES)
+      .toArray();
+    if (extra.length > 0) {
+      await this.devices.deleteMany({ _id: { $in: extra.map((device) => device._id) } });
+    }
   }
 
   async unregister(userId: ObjectId, token: string): Promise<void> {
@@ -44,12 +58,16 @@ export class PushService {
   async notify(userId: ObjectId): Promise<void> {
     if (!this.sendPush) return;
     try {
-      const devices = await this.devices.find({ userId }).toArray();
+      const devices = await this.devices
+        .find({ userId })
+        .sort({ updatedAt: -1 })
+        .limit(MAX_PHONES)
+        .toArray();
       if (devices.length === 0) return;
       const gone = await this.sendPush(devices.map((device) => device._id));
       if (gone.length > 0) await this.devices.deleteMany({ _id: { $in: gone } });
     } catch (error) {
-      console.error('Could not send a notification', error);
+      logError('Could not send a notification', error);
     }
   }
 }
