@@ -1,12 +1,16 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
-import { Avatar, Body, Button, ErrorText, Field, Screen, Title } from '@/components/ui';
+import { Press } from '@/components/motion';
+import { Avatar, Body, Button, Checkbox, ErrorText, Field, Screen, Title } from '@/components/ui';
+import { LegalLink } from '@/components/legal-link';
+import { deleteEverything } from '@/lib/account';
 import { ApiError, createProfile, isUsernameAvailable } from '@/lib/api';
+import { errorMessage } from '@/lib/errors';
 import { useSession } from '@/lib/session';
 import { signOut } from '@/lib/sign-in';
-import { useColors } from '@/lib/theme';
+import { fonts, themed, useColors } from '@/lib/theme';
 import { cleanUsername, isValidUsername } from '@/lib/username';
 
 const RULES = '3–20 letters, numbers or underscores, starting with a letter.';
@@ -14,11 +18,13 @@ const RULES = '3–20 letters, numbers or underscores, starting with a letter.';
 type Check = { username: string; result: 'available' | 'taken' | 'failed' };
 
 export default function SetupProfile() {
+  const styles = useStyles();
   const colors = useColors();
   const { setProfile, retry } = useSession();
   const [username, setUsername] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [check, setCheck] = useState<Check | null>(null);
+  const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -56,10 +62,11 @@ export default function SetupProfile() {
   }
 
   async function save() {
+    if (!agreed) return;
     setBusy(true);
     setError('');
     try {
-      setProfile(await createProfile({ username, displayName: displayName.trim() }));
+      setProfile(await createProfile({ username, displayName: displayName.trim(), adult: agreed }));
     } catch (e) {
       const code = e instanceof ApiError ? e.code : 'UNKNOWN';
       if (code === 'PROFILE_EXISTS') {
@@ -68,8 +75,7 @@ export default function SetupProfile() {
         return;
       }
       if (code === 'USERNAME_TAKEN') setCheck({ username, result: 'taken' });
-      else if (code === 'NETWORK') setError('No connection. Check your internet and try again.');
-      else setError('Could not save your profile. Please try again.');
+      else setError(errorMessage(e, 'Could not save your profile. Please try again.'));
       setBusy(false);
     }
   }
@@ -82,7 +88,7 @@ export default function SetupProfile() {
             label="Start chatting"
             onPress={() => void save()}
             busy={busy}
-            disabled={!valid || result === 'taken' || !displayName.trim()}
+            disabled={!valid || result === 'taken' || !displayName.trim() || !agreed}
           />
           <Button
             label="Use a different account"
@@ -118,9 +124,73 @@ export default function SetupProfile() {
         autoCapitalize="words"
         maxLength={40}
       />
+      <View>
+        <Checkbox
+          label="I’m 18 or older and I agree to the Terms and Privacy Policy"
+          checked={agreed}
+          onChange={setAgreed}
+        />
+        <View style={styles.links}>
+          <LegalLink page="terms" label="Terms" />
+          <LegalLink page="privacy" label="Privacy Policy" />
+        </View>
+      </View>
       <ErrorText>{error}</ErrorText>
+      <DeleteSignIn />
     </Screen>
   );
 }
 
-const styles = StyleSheet.create({ avatar: { alignItems: 'center', paddingVertical: 12 } });
+/** For someone who signed in but doesn't want to go on: nothing of them should stay behind. */
+function DeleteSignIn() {
+  const styles = useStyles();
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function remove() {
+    setBusy(true);
+    setError('');
+    try {
+      await deleteEverything();
+    } catch (e) {
+      setError(errorMessage(e, 'Your sign-in wasn’t deleted. Please try again.'));
+      setBusy(false);
+    }
+  }
+
+  if (!confirming) {
+    return (
+      <Press accessibilityRole="button" onPress={() => setConfirming(true)} style={styles.remove}>
+        <Text style={styles.removeText}>Delete this sign-in</Text>
+      </Press>
+    );
+  }
+  return (
+    <View style={styles.confirm}>
+      <Text accessibilityRole="header" style={styles.question}>
+        Delete this sign-in?
+      </Text>
+      <Body>Ashlet forgets your email or phone number. You can sign in again any time.</Body>
+      <ErrorText>{error}</ErrorText>
+      <Button label="Delete" kind="danger" onPress={() => void remove()} busy={busy} />
+      <Button
+        label="Cancel"
+        kind="secondary"
+        onPress={() => setConfirming(false)}
+        disabled={busy}
+      />
+    </View>
+  );
+}
+
+const useStyles = themed((colors) =>
+  StyleSheet.create({
+    avatar: { alignItems: 'center', paddingVertical: 12 },
+    links: { flexDirection: 'row', flexWrap: 'wrap', gap: 20, paddingLeft: 40 },
+    remove: { minHeight: 48, alignSelf: 'center', justifyContent: 'center', paddingHorizontal: 12 },
+    removeText: { fontFamily: fonts.strong, fontSize: 14, color: colors.muted },
+    confirm: { gap: 12, padding: 18, borderRadius: 24, backgroundColor: colors.card },
+    question: { fontFamily: fonts.titleBold, fontSize: 20, color: colors.text },
+  }),
+);

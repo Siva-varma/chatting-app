@@ -9,6 +9,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import Animated, {
+  cancelAnimation,
   Easing,
   interpolate,
   type SharedValue,
@@ -407,6 +408,7 @@ function BurnEmber({
  */
 export function Fuse({ share, lastHour }: { share: number | null; lastHour: boolean }) {
   const styles = useStyles();
+  const focused = useIsFocused();
   const lit = share !== null;
   const width = useSharedValue(share ?? 0);
   const flicker = useSharedValue(1);
@@ -415,7 +417,7 @@ export function Fuse({ share, lastHour }: { share: number | null; lastHour: bool
     width.set(withTiming(share ?? 0, { duration: 900, easing: Easing.out(Easing.cubic) }));
   }, [share, width]);
   useEffect(() => {
-    if (!lastHour) return;
+    if (!lastHour || !focused) return;
     flicker.set(
       withRepeat(
         withSequence(
@@ -427,7 +429,8 @@ export function Fuse({ share, lastHour }: { share: number | null; lastHour: bool
         -1,
       ),
     );
-  }, [lastHour, flicker]);
+    return () => cancelAnimation(flicker);
+  }, [lastHour, focused, flicker]);
 
   const left = useAnimatedStyle(() => ({ width: `${width.get() * 100}%` }));
   const spark = useAnimatedStyle(() => ({ transform: [{ scale: flicker.get() }] }));

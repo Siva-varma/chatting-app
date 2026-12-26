@@ -1,6 +1,9 @@
-import { type PropsWithChildren, type ReactNode, useState } from 'react';
+import { type PropsWithChildren, type ReactNode, useEffect, useState } from 'react';
 import {
+  AccessibilityInfo,
   ActivityIndicator,
+  FlatList,
+  type FlatListProps,
   Image,
   KeyboardAvoidingView,
   type RefreshControlProps,
@@ -18,7 +21,7 @@ import { API_URL } from '@/lib/api';
 import { fonts, themed, useColors } from '@/lib/theme';
 
 import { Icon, type IconName } from './icon';
-import { Press } from './motion';
+import { Pop, Press } from './motion';
 
 /** A form-like screen. `footer` stays at the bottom, above the keyboard. */
 export function Screen({
@@ -96,10 +99,45 @@ export function TabScreen({
   );
 }
 
+/** A main tab that is one long list. `children` go above it, and `empty` in its place. */
+export function TabList<T>({
+  title,
+  children,
+  empty,
+  ...list
+}: PropsWithChildren<{ title: string; empty: ReactNode }> &
+  Pick<FlatListProps<T>, 'data' | 'keyExtractor' | 'renderItem' | 'extraData' | 'refreshControl'>) {
+  const styles = useStyles();
+  return (
+    <SafeAreaView style={styles.fill} edges={['top', 'left', 'right']}>
+      <FlatList
+        contentContainerStyle={styles.tabContent}
+        ListHeaderComponent={
+          <View style={styles.listTop}>
+            <View style={styles.tabHeader}>
+              <Title>{title}</Title>
+            </View>
+            {children}
+          </View>
+        }
+        ListEmptyComponent={<View style={styles.empty}>{empty}</View>}
+        initialNumToRender={12}
+        windowSize={9}
+        {...list}
+      />
+    </SafeAreaView>
+  );
+}
+
 export function Title({ children, large = false }: PropsWithChildren<{ large?: boolean }>) {
   const styles = useStyles();
   return (
-    <Text accessibilityRole="header" style={[styles.title, large && styles.titleLarge]}>
+    // Titles are large already. Growing them without a limit would break words in two.
+    <Text
+      accessibilityRole="header"
+      maxFontSizeMultiplier={large ? 1.3 : 1.6}
+      style={[styles.title, large && styles.titleLarge]}
+    >
       {children}
     </Text>
   );
@@ -113,14 +151,49 @@ export function Body({ children, small = false }: PropsWithChildren<{ small?: bo
 export function ErrorText({ children }: PropsWithChildren) {
   const styles = useStyles();
   const colors = useColors();
+  // A live region is only read out when it changes, not when it first appears.
+  const message = typeof children === 'string' ? children : '';
+  useEffect(() => {
+    if (message) AccessibilityInfo.announceForAccessibility(message);
+  }, [message]);
   return children ? (
     <View style={styles.errorRow}>
       <Icon name="warning" size={20} color={colors.error} />
-      <Text accessibilityLiveRegion="polite" style={styles.error}>
-        {children}
-      </Text>
+      <Text style={styles.error}>{children}</Text>
     </View>
   ) : null;
+}
+
+export function Checkbox({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  const styles = useStyles();
+  const colors = useColors();
+  return (
+    <Press
+      accessibilityRole="checkbox"
+      accessibilityLabel={label}
+      accessibilityState={{ checked }}
+      onPress={() => onChange(!checked)}
+      squash={0.97}
+      style={styles.checkbox}
+    >
+      <View style={[styles.box, checked && styles.boxChecked]}>
+        {checked ? (
+          <Pop>
+            <Icon name="check" size={20} color={colors.onAccent} />
+          </Pop>
+        ) : null}
+      </View>
+      <Text style={styles.checkboxText}>{label}</Text>
+    </Press>
+  );
 }
 
 export function Button({
@@ -193,7 +266,12 @@ export function Field({
             setFocused(false);
             onBlur?.(event);
           }}
-          style={[styles.input, focused && styles.focused, style]}
+          style={[
+            styles.input,
+            focused && styles.focused,
+            trailing != null && styles.besides,
+            style,
+          ]}
           {...input}
         />
         {trailing ? <View style={styles.trailing}>{trailing}</View> : null}
@@ -229,15 +307,19 @@ export function Avatar({
   const length = Math.PI * (size - 3);
   return (
     <View style={[styles.avatarBox, { width: size, height: size }]}>
-      {person.photoUrl ? (
-        <Image accessible={false} source={{ uri: `${API_URL}${person.photoUrl}` }} style={shape} />
-      ) : (
-        <View style={[styles.avatar, shape]}>
-          <Text allowFontScaling={false} style={[styles.initial, { fontSize: inner * 0.38 }]}>
-            {initial}
-          </Text>
-        </View>
-      )}
+      {/* The letter also shows while the photo loads, and if it can't be loaded. */}
+      <View style={[styles.avatar, shape]}>
+        <Text allowFontScaling={false} style={[styles.initial, { fontSize: inner * 0.38 }]}>
+          {initial}
+        </Text>
+        {person.photoUrl ? (
+          <Image
+            accessible={false}
+            source={{ uri: `${API_URL}${person.photoUrl}` }}
+            style={[styles.photo, shape]}
+          />
+        ) : null}
+      </View>
       {ring == null ? null : (
         <Svg width={size} height={size} style={styles.ring}>
           <Circle
@@ -326,6 +408,8 @@ const useStyles = themed((colors) =>
     content: { flexGrow: 1, padding: 24, gap: 12 },
     footer: { paddingHorizontal: 24, paddingTop: 8, paddingBottom: 20, gap: 12 },
     tabContent: { flexGrow: 1, padding: 20, gap: 16 },
+    listTop: { gap: 16 },
+    empty: { flex: 1 },
     tabHeader: { gap: 6, paddingTop: 8 },
     title: {
       fontFamily: fonts.title,
@@ -341,6 +425,7 @@ const useStyles = themed((colors) =>
     error: { flex: 1, fontFamily: fonts.strong, fontSize: 15, lineHeight: 21, color: colors.error },
     button: {
       minHeight: 54,
+      paddingVertical: 8,
       borderRadius: 16,
       flexDirection: 'row',
       alignItems: 'center',
@@ -351,7 +436,7 @@ const useStyles = themed((colors) =>
     primary: { backgroundColor: colors.accent },
     secondary: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
     dimmed: { opacity: 0.55 },
-    buttonText: { fontFamily: fonts.strong, fontSize: 17 },
+    buttonText: { flexShrink: 1, fontFamily: fonts.strong, fontSize: 17, textAlign: 'center' },
     field: { gap: 8 },
     label: { fontFamily: fonts.strong, fontSize: 14, color: colors.text },
     hint: { fontFamily: fonts.body, fontSize: 14, lineHeight: 20 },
@@ -367,8 +452,22 @@ const useStyles = themed((colors) =>
       color: colors.text,
     },
     focused: { borderColor: colors.accent },
-    trailing: { position: 'absolute', right: 16, top: 16 },
+    besides: { paddingRight: 52 },
+    trailing: { position: 'absolute', right: 16, top: 0, bottom: 0, justifyContent: 'center' },
+    checkbox: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 },
+    box: {
+      width: 28,
+      height: 28,
+      borderRadius: 9,
+      borderWidth: 2,
+      borderColor: colors.muted,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    boxChecked: { backgroundColor: colors.accent, borderColor: colors.accent },
+    checkboxText: { flex: 1, fontFamily: fonts.strong, fontSize: 16, color: colors.text },
     avatarBox: { alignItems: 'center', justifyContent: 'center' },
+    photo: { position: 'absolute' },
     ring: { position: 'absolute' },
     avatar: { backgroundColor: colors.avatar, alignItems: 'center', justifyContent: 'center' },
     row: {

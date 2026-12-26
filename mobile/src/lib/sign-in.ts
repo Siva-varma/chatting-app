@@ -6,7 +6,7 @@ import {
   signInWithPhoneNumber,
   signOut as firebaseSignOut,
 } from '@react-native-firebase/auth';
-import { GoogleSignin } from '@react-native-google-signin/google-signin';
+import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-signin';
 
 import { stopNotifications } from './notifications';
 
@@ -57,6 +57,7 @@ const MESSAGES: Record<string, string> = {
   'auth/quota-exceeded': 'We cannot send more codes right now. Please try again later.',
   'auth/network-request-failed': 'No connection. Check your internet and try again.',
   'auth/user-disabled': 'This account has been disabled.',
+  [statusCodes.PLAY_SERVICES_NOT_AVAILABLE]: 'Signing in needs Google Play services on this phone.',
 };
 
 export function signInErrorMessage(error: unknown): string {
